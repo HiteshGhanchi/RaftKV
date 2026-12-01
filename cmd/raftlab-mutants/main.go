@@ -293,9 +293,9 @@ type summary struct {
 	KilledBoth    int
 	KilledEither  int
 	Survived      int
-	UnitScore     float64 // killed by unit tests / compiled
-	HarnessScore  float64 // killed by the harness / compiled
-	CombinedScore float64 // killed by either / compiled
+	UnitScore     float64           // killed by unit tests / compiled
+	HarnessScore  float64           // killed by the harness / compiled
+	CombinedScore float64           // killed by either / compiled
 	ByOperator    map[string][3]int // compiled, killed by either, survived
 	ByProperty    map[string]int    // harness kills by property
 	Seconds       float64
