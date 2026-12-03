@@ -61,6 +61,7 @@ func main() {
 		tHarness = flag.Duration("harness-timeout", 300*time.Second, "time limit for one mutant's harness run")
 		baseline = flag.String("baseline", "", "a previous report: exit 1 if a mutant it lists as killed now survives")
 		memMB    = flag.Int("mem", 4096, "virtual memory cap in MiB for each test and harness process")
+		progress = flag.String("progress", "", "append each finished mutant to this JSON Lines file, and skip mutants already in it (resume after an interruption)")
 	)
 	flag.Parse()
 	memLimitKB = *memMB << 10
@@ -94,9 +95,31 @@ func main() {
 	defer os.RemoveAll(work)
 
 	t0 := time.Now()
+	done := map[string]result{}
+	var plog *os.File
+	if *progress != "" {
+		done = loadProgress(*progress)
+		if plog, err = os.OpenFile(*progress, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err != nil {
+			fail(err)
+		}
+		defer plog.Close()
+		if len(done) > 0 {
+			fmt.Printf("resuming: %d mutants already done in %s\n", len(done), *progress)
+		}
+	}
 	var results []result
 	for i, m := range ms {
-		r := runOne(m, work, strings.Fields(*units), *k, *k2, *tUnit, *tHarness)
+		r, ok := done[m.ID]
+		if !ok {
+			r = runOne(m, work, strings.Fields(*units), *k, *k2, *tUnit, *tHarness)
+			if plog != nil {
+				line, _ := json.Marshal(r)
+				if _, err := plog.Write(append(line, '\n')); err != nil {
+					fail(err)
+				}
+				plog.Sync()
+			}
+		}
 		results = append(results, r)
 		fmt.Printf("[%d/%d] %-45s unit=%-8s harness=%-8s %-20s %s\n", i+1, len(ms), r.ID, r.Unit, r.Harness, r.HarnessProperty, r.Desc)
 	}
@@ -361,4 +384,24 @@ func firstLine(s string) string {
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, err)
 	os.Exit(2)
+}
+
+// loadProgress reads the results already recorded in a progress file. A
+// line cut short by an interruption is ignored, so that mutant runs again.
+func loadProgress(path string) map[string]result {
+	done := map[string]result{}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return done
+	}
+	if err != nil {
+		fail(err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		var r result
+		if json.Unmarshal([]byte(line), &r) == nil && r.ID != "" {
+			done[r.ID] = r
+		}
+	}
+	return done
 }

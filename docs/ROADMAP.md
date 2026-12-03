@@ -140,8 +140,11 @@ manual `workflow_dispatch`, report uploaded as an artifact). If they are missing
 recreate them from this description.
 
 **Next steps, in order**
-1. Run the full set: `make build && ./bin/raftlab-mutants -out results/mutants.json`
-   (expect tens of minutes; run it detached, log to `data/`).
+1. Run the full set:
+   `make build && ./bin/raftlab-mutants -progress data/mutants-progress.jsonl -out results/mutants.json`.
+   It takes hours on a laptop (survivors are re-run to 10,000 seeds), so run it detached with its
+   output in `data/`. `-progress` records each finished mutant; after an interruption (a reboot
+   stopped one attempt at mutant 273) the same command skips what is done and carries on.
 2. Write `docs/MUTANTS.md`: the summary (unit-only, harness-only, both, survivors), a table by
    operator and by property, and every survivor classified as *equivalent* (one-line argument),
    *liveness-only*, or *real gap*.

@@ -49,3 +49,18 @@ func TestRegressionsRespectTheSeedBudget(t *testing.T) {
 		t.Fatalf("regressions = %v, want [a c]", got)
 	}
 }
+
+func TestLoadProgressSkipsCutLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.jsonl")
+	a, _ := json.Marshal(result{Mutant: mutate.Mutant{ID: "a"}, Compiles: true, Unit: "killed"})
+	if err := os.WriteFile(path, append(a, []byte("\n{\"id\":\"b\",\"comp")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := loadProgress(path)
+	if len(got) != 1 || got["a"].Unit != "killed" {
+		t.Fatalf("loadProgress = %v", got)
+	}
+	if len(loadProgress(filepath.Join(t.TempDir(), "missing"))) != 0 {
+		t.Fatal("missing file should mean nothing done")
+	}
+}
