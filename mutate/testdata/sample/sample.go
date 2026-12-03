@@ -18,6 +18,7 @@ func (t *T) String() string {
 
 func Step(t *T, a, b int) int {
 	if t.mut.Has(1) {
+		t.n = -1
 		return -1
 	}
 	if a < b && b != 0 {

@@ -140,7 +140,8 @@ func load(path string) (*token.FileSet, *ast.File, []site, error) {
 
 // collect walks the file in source order and records every mutation site.
 // Skipped on purpose: String methods (they only format text), and if
-// statements that test a bug-zoo switch (mut.Has), which are test scaffolding.
+// statements that test a bug-zoo switch (mut.Has), condition and body, which
+// are test scaffolding.
 func collect(file *ast.File) []site {
 	var sites []site
 	for _, decl := range file.Decls {
@@ -156,7 +157,9 @@ func collect(file *ast.File) []site {
 			switch x := n.(type) {
 			case *ast.IfStmt:
 				if isMutationSwitch(x.Cond) {
-					return true
+					// The body only runs with that bug-zoo mutation on,
+					// so changing it cannot affect correct code.
+					return false
 				}
 				cond := x.Cond
 				for _, val := range []string{"true", "false"} {
