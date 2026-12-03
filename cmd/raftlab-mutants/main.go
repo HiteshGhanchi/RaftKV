@@ -6,9 +6,10 @@
 // kill are re-run on more seeds before they count as survivors.
 //
 //	raftlab-mutants -list                                  # print the mutants
-//	raftlab-mutants -out results/mutants.json              # full run over raft/
-//	raftlab-mutants -sample 20 -k 500 -k2 0                # quick CI sample
-//	raftlab-mutants -id raft/log.go:82:56:boundary         # one mutant
+//	raftlab-mutants -progress data/p.jsonl -out results/mutants.json   # full run, resumable
+//	raftlab-mutants -sample 20 -k 500 -k2 0 -baseline results/mutants.json   # CI sample
+//	raftlab-mutants -shard 2/4 -out part2.json             # one quarter of the mutants
+//	raftlab-mutants -id raft/log.go:82:75:boundary         # one mutant
 package main
 
 import (
@@ -21,12 +22,13 @@ import (
 	"hash/fnv"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"raftlab/mutate"
@@ -34,18 +36,39 @@ import (
 
 type result struct {
 	mutate.Mutant
-	Compiles        bool    `json:"compiles"`
-	CompileError    string  `json:"compileError,omitempty"`
-	Unit            string  `json:"unit"`    // killed, survived, timeout
-	Harness         string  `json:"harness"` // killed, survived, timeout, crash
-	HarnessProperty string  `json:"harnessProperty,omitempty"`
-	FirstSeed       uint64  `json:"firstSeed,omitempty"`
-	HarnessSeeds    int     `json:"harnessSeeds"`
-	Seconds         float64 `json:"seconds"`
+	Compiles        bool   `json:"compiles"`
+	BuildTimeout    bool   `json:"buildTimeout,omitempty"` // the build hit its time limit: unknown, run again
+	CompileError    string `json:"compileError,omitempty"`
+	Unit            string `json:"unit"`    // killed, survived, timeout
+	Harness         string `json:"harness"` // killed, survived, timeout, crash
+	HarnessProperty string `json:"harnessProperty,omitempty"`
+	FirstSeed       uint64 `json:"firstSeed,omitempty"` // first failing seed, for "killed"
+	// KillSeedBound is the highest seed number that may have run when the
+	// harness killed the mutant: the failing seed for "killed", the end of
+	// the seed span for "timeout" and "crash". A baseline kill only counts
+	// for a run whose seed budget reaches this bound.
+	KillSeedBound uint64  `json:"killSeedBound,omitempty"`
+	HarnessSeeds  int     `json:"harnessSeeds"` // seeds run (up to the failing one)
+	Seconds       float64 `json:"seconds"`
 }
 
 func (r result) killedUnit() bool    { return r.Unit == "killed" || r.Unit == "timeout" }
 func (r result) killedHarness() bool { return r.Harness != "survived" && r.Harness != "" }
+
+// key matches a mutant across runs: the id alone shifts when lines move, so
+// the description of the change is part of it.
+func key(m mutate.Mutant) string { return m.ID + "|" + m.Desc }
+
+// config is what makes two runs comparable; a progress file records it.
+type config struct {
+	Pkg   string `json:"pkg"`
+	Units string `json:"units"`
+	K     int    `json:"k"`
+	K2    int    `json:"k2"`
+	MemMB int    `json:"memMB"`
+}
+
+var workDir string // removed on exit, including on fail and Ctrl-C
 
 func main() {
 	var (
@@ -54,17 +77,20 @@ func main() {
 		k        = flag.Int("k", 2000, "harness seeds per mutant (stop at the first failure)")
 		k2       = flag.Int("k2", 10000, "total seeds for a mutant that survives k seeds (0: no re-run)")
 		sample   = flag.Int("sample", 0, "run only this many mutants, chosen deterministically by id hash")
+		shard    = flag.String("shard", "", "run only shard i of n (\"i/n\", 1-based), for splitting a run across machines")
 		id       = flag.String("id", "", "run only the mutant with this id")
 		list     = flag.Bool("list", false, "list the mutants and exit")
 		out      = flag.String("out", "", "write the full report as JSON here")
 		tUnit    = flag.Duration("unit-timeout", 60*time.Second, "time limit for one mutant's unit tests")
-		tHarness = flag.Duration("harness-timeout", 300*time.Second, "time limit for one mutant's harness run")
+		tHarness = flag.Duration("harness-timeout", 300*time.Second, "time limit per 2000 harness seeds (scaled with the span)")
 		baseline = flag.String("baseline", "", "a previous report: exit 1 if a mutant it lists as killed now survives")
 		memMB    = flag.Int("mem", 4096, "virtual memory cap in MiB for each test and harness process")
 		progress = flag.String("progress", "", "append each finished mutant to this JSON Lines file, and skip mutants already in it (resume after an interruption)")
+		noBase   = flag.Bool("skip-base-check", false, "do not check first that the unmutated code passes")
 	)
 	flag.Parse()
 	memLimitKB = *memMB << 10
+	cfg := config{Pkg: *pkg, Units: *units, K: *k, K2: *k2, MemMB: *memMB}
 
 	ms, err := mutate.Enumerate(*pkg)
 	if err != nil {
@@ -87,31 +113,53 @@ func main() {
 	case *sample > 0 && *sample < len(ms):
 		ms = pickSample(ms, *sample)
 	}
+	if *shard != "" {
+		if ms, err = pickShard(ms, *shard); err != nil {
+			fail(err)
+		}
+	}
 
-	work, err := os.MkdirTemp("", "raftlab-mutants-")
-	if err != nil {
+	if workDir, err = os.MkdirTemp("", "raftlab-mutants-"); err != nil {
 		fail(err)
 	}
-	defer os.RemoveAll(work)
+	defer os.RemoveAll(workDir)
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sig
+		os.RemoveAll(workDir)
+		os.Exit(130)
+	}()
+
+	unitList := strings.Fields(*units)
+	if !*noBase {
+		if err := checkBase(unitList, *k, *tUnit, *tHarness); err != nil {
+			fail(fmt.Errorf("the unmutated code does not pass under the runner's conditions, so no mutant result would mean anything: %w", err))
+		}
+	}
 
 	t0 := time.Now()
 	done := map[string]result{}
 	var plog *os.File
 	if *progress != "" {
-		done = loadProgress(*progress)
+		done = loadProgress(*progress, cfg)
 		if plog, err = os.OpenFile(*progress, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err != nil {
 			fail(err)
 		}
 		defer plog.Close()
+		if fi, _ := plog.Stat(); fi.Size() == 0 {
+			line, _ := json.Marshal(map[string]config{"config": cfg})
+			plog.Write(append(line, '\n'))
+		}
 		if len(done) > 0 {
 			fmt.Printf("resuming: %d mutants already done in %s\n", len(done), *progress)
 		}
 	}
 	var results []result
 	for i, m := range ms {
-		r, ok := done[m.ID]
+		r, ok := done[key(m)]
 		if !ok {
-			r = runOne(m, work, strings.Fields(*units), *k, *k2, *tUnit, *tHarness)
+			r = runOne(m, unitList, *k, *k2, *tUnit, *tHarness)
 			if plog != nil {
 				line, _ := json.Marshal(r)
 				if _, err := plog.Write(append(line, '\n')); err != nil {
@@ -134,11 +182,19 @@ func main() {
 			fail(err)
 		}
 	}
+	if len(results) > 0 && sum.Compiled == 0 {
+		fail(errors.New("no mutant compiled: the build environment is broken (see compileError in the report)"))
+	}
 	if *baseline != "" {
-		if lost := regressions(*baseline, results, *k); len(lost) > 0 {
+		lost, unmatched := regressions(*baseline, results, *k)
+		if unmatched > 0 {
+			fmt.Printf("note: %d mutants of this run have no match in %s (the code changed since it was made)\n", unmatched, *baseline)
+		}
+		if len(lost) > 0 {
 			for _, id := range lost {
 				fmt.Printf("REGRESSION: %s was killed in %s and now survives\n", id, *baseline)
 			}
+			os.RemoveAll(workDir)
 			os.Exit(1)
 		}
 		fmt.Printf("no regressions against %s\n", *baseline)
@@ -146,9 +202,10 @@ func main() {
 }
 
 // regressions lists mutants that the baseline report shows as killed and
-// that survive both checks now. A harness kill only counts if it happened
-// within the k seeds this run used, so a smaller CI budget is compared fairly.
-func regressions(path string, now []result, k int) []string {
+// that survive both checks now, and counts this run's mutants that have no
+// match in the baseline. A harness kill only counts if it happened within
+// the k seeds this run used, so a smaller CI budget is compared fairly.
+func regressions(path string, now []result, k int) (lost []string, unmatched int) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		fail(err)
@@ -157,21 +214,23 @@ func regressions(path string, now []result, k int) []string {
 	if err := json.Unmarshal(b, &base); err != nil {
 		fail(err)
 	}
-	killed := map[string]bool{}
+	killed, known := map[string]bool{}, map[string]bool{}
 	for _, r := range base.Mutants {
-		harnessWithinK := r.Harness == "timeout" || r.Harness == "crash" ||
-			(r.Harness == "killed" && r.FirstSeed > 0 && r.FirstSeed <= uint64(k))
+		known[key(r.Mutant)] = true
+		harnessWithinK := r.killedHarness() && r.KillSeedBound > 0 && r.KillSeedBound <= uint64(k)
 		if r.Compiles && (r.killedUnit() || harnessWithinK) {
-			killed[r.ID] = true
+			killed[key(r.Mutant)] = true
 		}
 	}
-	var lost []string
 	for _, r := range now {
-		if r.Compiles && killed[r.ID] && !r.killedUnit() && !r.killedHarness() {
+		if !known[key(r.Mutant)] {
+			unmatched++
+		}
+		if r.Compiles && killed[key(r.Mutant)] && !r.killedUnit() && !r.killedHarness() {
 			lost = append(lost, r.ID)
 		}
 	}
-	return lost
+	return lost, unmatched
 }
 
 func pickSample(ms []mutate.Mutant, n int) []mutate.Mutant {
@@ -194,9 +253,63 @@ func pickSample(ms []mutate.Mutant, n int) []mutate.Mutant {
 	return out
 }
 
-func runOne(m mutate.Mutant, work string, units []string, k, k2 int, tUnit, tHarness time.Duration) result {
+// pickShard keeps every n-th mutant starting at i ("i/n", 1-based).
+func pickShard(ms []mutate.Mutant, spec string) ([]mutate.Mutant, error) {
+	a, b, ok := strings.Cut(spec, "/")
+	i, err1 := strconv.Atoi(a)
+	n, err2 := strconv.Atoi(b)
+	if !ok || err1 != nil || err2 != nil || n < 1 || i < 1 || i > n {
+		return nil, fmt.Errorf("bad -shard %q, want i/n with 1 <= i <= n", spec)
+	}
+	var out []mutate.Mutant
+	for j, m := range ms {
+		if j%n == i-1 {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// overlayFor writes an overlay file replacing the given files and returns
+// its path.
+func overlayFor(dir string, replace map[string]string) string {
+	path := filepath.Join(dir, "overlay.json")
+	b, _ := json.Marshal(map[string]map[string]string{"Replace": replace})
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		fail(err)
+	}
+	return path
+}
+
+// checkBase runs the unmutated code through the same steps as a mutant. If
+// the base fails (a slow machine, a memory cap that is too low, a broken
+// build), every mutant would look killed or uncompilable.
+func checkBase(units []string, k int, tUnit, tHarness time.Duration) error {
+	dir, err := os.MkdirTemp(workDir, "base")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	ov := overlayFor(dir, map[string]string{})
+	chaos := filepath.Join(dir, "chaos")
+	if out, _, err := run(2*time.Minute, "go", "build", "-overlay", ov, "-o", chaos, "./cmd/raftlab-chaos"); err != nil {
+		return fmt.Errorf("build: %v: %s", err, firstLine(out))
+	}
+	if out, timedOut, err := run(tUnit, "go", append([]string{"test", "-count=1", "-short", "-timeout", tUnit.String(), "-overlay", ov}, units...)...); err != nil || timedOut {
+		return fmt.Errorf("unit tests (timed out: %v): %v: %s", timedOut, err, firstLine(out))
+	}
+	if k > 0 {
+		v := harnessRun(dir, chaos, 1, k, tHarness)
+		if v.verdict != "survived" {
+			return fmt.Errorf("harness over %d seeds: %s %s", k, v.verdict, v.property)
+		}
+	}
+	return nil
+}
+
+func runOne(m mutate.Mutant, units []string, k, k2 int, tUnit, tHarness time.Duration) (r result) {
 	start := time.Now()
-	r := result{Mutant: m}
+	r = result{Mutant: m}
 	defer func() { r.Seconds = time.Since(start).Seconds() }()
 
 	src, err := mutate.Apply(m)
@@ -204,31 +317,31 @@ func runOne(m mutate.Mutant, work string, units []string, k, k2 int, tUnit, tHar
 		r.CompileError = err.Error()
 		return r
 	}
-	dir, err := os.MkdirTemp(work, "m")
+	dir, err := os.MkdirTemp(workDir, "m")
 	if err != nil {
 		fail(err)
 	}
 	defer os.RemoveAll(dir)
 	abs, _ := filepath.Abs(m.File)
 	mutated := filepath.Join(dir, filepath.Base(m.File))
-	overlay := filepath.Join(dir, "overlay.json")
-	b, _ := json.Marshal(map[string]map[string]string{"Replace": {abs: mutated}})
 	if err := os.WriteFile(mutated, src, 0o644); err != nil {
 		fail(err)
 	}
-	if err := os.WriteFile(overlay, b, 0o644); err != nil {
-		fail(err)
-	}
+	ov := overlayFor(dir, map[string]string{abs: mutated})
 
 	chaos := filepath.Join(dir, "chaos")
-	if out, _, err := run(2*time.Minute, "go", "build", "-overlay", overlay, "-o", chaos, "./cmd/raftlab-chaos"); err != nil {
+	if out, timedOut, err := run(2*time.Minute, "go", "build", "-overlay", ov, "-o", chaos, "./cmd/raftlab-chaos"); err != nil {
+		r.BuildTimeout = timedOut
 		r.CompileError = firstLine(out)
+		if timedOut {
+			r.CompileError = "build timed out"
+		}
 		return r
 	}
 	r.Compiles = true
 
-	args := append([]string{"test", "-count=1", "-short", "-overlay", overlay}, units...)
-	switch _, timedOut, err := run(tUnit, "go", args...); {
+	args := append([]string{"test", "-count=1", "-short", "-timeout", tUnit.String(), "-overlay", ov}, units...)
+	switch _, timedOut, err := run(tUnit+15*time.Second, "go", args...); {
 	case timedOut:
 		r.Unit = "timeout"
 	case err != nil:
@@ -242,47 +355,80 @@ func runOne(m mutate.Mutant, work string, units []string, k, k2 int, tUnit, tHar
 		if span[1] <= 0 {
 			break
 		}
+		limit := tHarness * time.Duration(max(1, span[1]/2000))
+		v := harnessRun(dir, chaos, span[0], span[1], limit)
+		if v.verdict == "survived" {
+			r.HarnessSeeds += span[1]
+			continue
+		}
+		r.Harness, r.HarnessProperty = v.verdict, v.property
+		end := uint64(span[0] + span[1] - 1)
+		r.KillSeedBound = end
 		r.HarnessSeeds += span[1]
-		out, timedOut, err := run(tHarness, chaos, "-start", strconv.Itoa(span[0]), "-seeds", strconv.Itoa(span[1]), "-stop")
-		if timedOut {
-			r.Harness = "timeout"
-			return r
+		if v.verdict == "killed" && v.seed > 0 {
+			r.FirstSeed, r.KillSeedBound = v.seed, v.seed
+			r.HarnessSeeds = int(v.seed)
 		}
-		if err != nil {
-			var ee *exec.ExitError
-			if errors.As(err, &ee) && ee.ExitCode() == 1 {
-				r.Harness = "killed"
-				r.HarnessProperty, r.FirstSeed = parseFailure(out)
-			} else {
-				r.Harness = "crash"
-				r.HarnessProperty = firstLine(out)
-			}
-			return r
-		}
+		return r
 	}
 	return r
 }
 
-var (
-	failLine  = regexp.MustCompile(`(?m)^seed=(\d+) FAIL .*?violation=(\S+?)[:\s].*?history=(\S+)`)
-	panicLine = regexp.MustCompile(`(?m)^panic: (.*)$`)
-)
+type harnessVerdict struct {
+	verdict  string // survived, killed, timeout, crash
+	property string
+	seed     uint64
+}
 
-// parseFailure extracts the property and seed from raftlab-chaos output.
-func parseFailure(out string) (string, uint64) {
-	m := failLine.FindStringSubmatch(out)
-	if m == nil {
-		if p := panicLine.FindStringSubmatch(out); p != nil {
-			return "panic: " + p[1], 0
+// harnessRun runs the chaos binary over seeds [start, start+n) and reads its
+// JSON summary (not its text output, whose violation lines can hold a
+// multi-line panic trace).
+func harnessRun(dir, chaos string, start, n int, limit time.Duration) harnessVerdict {
+	report := filepath.Join(dir, fmt.Sprintf("chaos-%d.json", start))
+	out, timedOut, err := run(limit, chaos, "-start", strconv.Itoa(start), "-seeds", strconv.Itoa(n), "-stop", "-out", report)
+	if timedOut {
+		return harnessVerdict{verdict: "timeout"}
+	}
+	if err == nil {
+		return harnessVerdict{verdict: "survived"}
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() == 1 {
+		if prop, seed, ok := readFailure(report); ok {
+			return harnessVerdict{verdict: "killed", property: prop, seed: seed}
 		}
-		return "unknown", 0
 	}
-	seed, _ := strconv.ParseUint(m[1], 10, 64)
-	prop := m[2]
-	if prop == "none" {
-		prop = "Linearizability"
+	return harnessVerdict{verdict: "crash", property: firstLine(out)}
+}
+
+// readFailure returns the property and seed of the lowest failing seed in a
+// raftlab-chaos -out summary.
+func readFailure(path string) (string, uint64, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", 0, false
 	}
-	return prop, seed
+	var s struct {
+		Failures []struct {
+			Seed            uint64
+			Violation       string
+			Linearizability string
+		}
+	}
+	if json.Unmarshal(b, &s) != nil || len(s.Failures) == 0 {
+		return "", 0, false
+	}
+	f := s.Failures[0]
+	for _, g := range s.Failures[1:] {
+		if g.Seed < f.Seed {
+			f = g
+		}
+	}
+	if f.Violation != "" {
+		name, _, _ := strings.Cut(f.Violation, ":")
+		return name, f.Seed, true
+	}
+	return "Linearizability", f.Seed, true
 }
 
 // memLimitKB caps the virtual memory of every command the runner starts. A
@@ -293,16 +439,24 @@ func parseFailure(out string) (string, uint64) {
 var memLimitKB = 4 << 20 // 4 GiB
 
 // run executes a command with a time limit and a memory cap and returns its
-// combined output.
+// combined output. The command gets its own process group, and on timeout
+// the whole group is killed: "go test" starts the test binary as a child,
+// which would otherwise keep running after go itself is killed.
 func run(limit time.Duration, name string, args ...string) (string, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	shArgs := append([]string{"-c", fmt.Sprintf(`ulimit -v %d && exec "$@"`, memLimitKB), "sh", name}, args...)
 	cmd := exec.CommandContext(ctx, "sh", shArgs...)
 	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 10 * time.Second
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	err := cmd.Run()
+	if cmd.Process != nil {
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // anything left in the group
+	}
 	return buf.String(), ctx.Err() == context.DeadlineExceeded, err
 }
 
@@ -311,6 +465,7 @@ type summary struct {
 	K, K2         int
 	Mutants       int
 	Compiled      int
+	BuildTimeouts int
 	KilledUnit    int
 	KilledHarness int
 	KilledBoth    int
@@ -329,6 +484,9 @@ type summary struct {
 func summarise(rs []result) summary {
 	s := summary{Mutants: len(rs), ByOperator: map[string][3]int{}, ByProperty: map[string]int{}}
 	for _, r := range rs {
+		if r.BuildTimeout {
+			s.BuildTimeouts++
+		}
 		if !r.Compiles {
 			continue
 		}
@@ -367,9 +525,13 @@ func summarise(rs []result) summary {
 }
 
 func (s summary) text() string {
-	return fmt.Sprintf("%d mutants, %d compile. Killed by unit tests %d (%.1f%%), by the harness %d (%.1f%%), by both %d, by either %d (%.1f%%). %d survived. %.0fs.",
+	t := fmt.Sprintf("%d mutants, %d compile. Killed by unit tests %d (%.1f%%), by the harness %d (%.1f%%), by both %d, by either %d (%.1f%%). %d survived. %.0fs.",
 		s.Mutants, s.Compiled, s.KilledUnit, 100*s.UnitScore, s.KilledHarness, 100*s.HarnessScore, s.KilledBoth,
 		s.KilledEither, 100*s.CombinedScore, s.Survived, s.Seconds)
+	if s.BuildTimeouts > 0 {
+		t += fmt.Sprintf(" %d builds timed out (not counted; run again).", s.BuildTimeouts)
+	}
+	return t
 }
 
 func firstLine(s string) string {
@@ -383,12 +545,17 @@ func firstLine(s string) string {
 
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, err)
+	if workDir != "" {
+		os.RemoveAll(workDir)
+	}
 	os.Exit(2)
 }
 
-// loadProgress reads the results already recorded in a progress file. A
-// line cut short by an interruption is ignored, so that mutant runs again.
-func loadProgress(path string) map[string]result {
+// loadProgress reads the results already recorded in a progress file. The
+// file starts with the run configuration; resuming with a different one is
+// refused. A line cut short by an interruption is ignored, and so is a build
+// that timed out, so those mutants run again.
+func loadProgress(path string, want config) map[string]result {
 	done := map[string]result{}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -398,9 +565,18 @@ func loadProgress(path string) map[string]result {
 		fail(err)
 	}
 	for _, line := range strings.Split(string(b), "\n") {
+		var head struct {
+			Config *config `json:"config"`
+		}
+		if json.Unmarshal([]byte(line), &head) == nil && head.Config != nil {
+			if *head.Config != want {
+				fail(fmt.Errorf("%s was made with %+v, this run uses %+v; use a new progress file", path, *head.Config, want))
+			}
+			continue
+		}
 		var r result
-		if json.Unmarshal([]byte(line), &r) == nil && r.ID != "" {
-			done[r.ID] = r
+		if json.Unmarshal([]byte(line), &r) == nil && r.ID != "" && !r.BuildTimeout {
+			done[key(r.Mutant)] = r
 		}
 	}
 	return done

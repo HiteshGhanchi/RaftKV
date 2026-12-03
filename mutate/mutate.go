@@ -153,12 +153,24 @@ func collect(file *ast.File) []site {
 		if fd.Recv != nil && len(fd.Recv.List) == 1 {
 			fn = recvName(fd.Recv.List[0].Type) + "." + fn
 		}
-		ast.Inspect(fd.Body, func(n ast.Node) bool {
+		skip := switchBodies(fd.Body)
+		var visit func(n ast.Node) bool
+		visit = func(n ast.Node) bool {
+			if b, ok := n.(*ast.BlockStmt); ok && skip[b] {
+				return false
+			}
 			switch x := n.(type) {
 			case *ast.IfStmt:
 				if isMutationSwitch(x.Cond) {
-					// The body only runs with that bug-zoo mutation on,
-					// so changing it cannot affect correct code.
+					// "if X.mut.Has(M) { ... }": the body only runs with that
+					// bug-zoo mutation on, so changing it cannot affect
+					// correct code. The else branch still runs and is visited.
+					if x.Init != nil {
+						ast.Inspect(x.Init, visit)
+					}
+					if x.Else != nil {
+						ast.Inspect(x.Else, visit)
+					}
 					return false
 				}
 				cond := x.Cond
@@ -168,10 +180,29 @@ func collect(file *ast.File) []site {
 					if val == "false" {
 						op = OpIfFalse
 					}
+					// With an init statement ("if t, _ := f(); t > 0") the
+					// condition may be the only use of its variables, so it
+					// is kept and short-circuited: "(cond) || true" and
+					// "(cond) && false" behave like true and false but compile.
+					forced := func() ast.Expr { return ast.NewIdent(val) }
+					if x.Init != nil {
+						tok := token.LOR
+						if val == "false" {
+							tok = token.LAND
+						}
+						forced = func() ast.Expr {
+							return &ast.BinaryExpr{X: &ast.ParenExpr{X: cond}, Op: tok, Y: ast.NewIdent(val)}
+						}
+					}
 					sites = append(sites, site{pos: x.Cond.Pos(), op: op, fn: fn,
-						apply: func() { x.Cond = ast.NewIdent(val) },
+						apply: func() { x.Cond = forced() },
 						undo:  func() { x.Cond = cond },
-						desc:  func(fs *token.FileSet) string { return "if " + src(fs, cond) + " -> if " + val }})
+						desc: func(fs *token.FileSet) string {
+							x.Cond = forced()
+							after := src(fs, x.Cond)
+							x.Cond = cond
+							return "if " + src(fs, cond) + " -> if " + after
+						}})
 				}
 			case *ast.BinaryExpr:
 				if to, ok := flip[x.Op]; ok {
@@ -182,7 +213,11 @@ func collect(file *ast.File) []site {
 						apply: func() { x.Op = to },
 						undo:  func() { x.Op = from },
 						desc: func(fs *token.FileSet) string {
-							return src(fs, x) + " -> " + strings.Replace(src(fs, x), " "+from.String()+" ", " "+to.String()+" ", 1)
+							before := src(fs, x)
+							x.Op = to
+							after := src(fs, x)
+							x.Op = from
+							return before + " -> " + after
 						}})
 				}
 			case *ast.BlockStmt:
@@ -191,10 +226,11 @@ func collect(file *ast.File) []site {
 				sites = append(sites, removals(x.Body, func(i int, s ast.Stmt) { x.Body[i] = s }, fn)...)
 			}
 			return true
-		})
+		}
+		ast.Inspect(fd.Body, visit)
 		// Off-by-one needs to replace the expression inside its parent, so it
 		// is a second pass over every expression slot that can hold x±1.
-		sites = append(sites, offByOne(fd.Body, fn)...)
+		sites = append(sites, offByOne(fd.Body, fn, skip)...)
 	}
 	sort.SliceStable(sites, func(i, j int) bool { return sites[i].pos < sites[j].pos })
 	return sites
@@ -239,13 +275,16 @@ func removals(list []ast.Stmt, set func(int, ast.Stmt), fn string) []site {
 }
 
 // offByOne finds x+1 and x-1 (literal 1 on the right) and replaces them by x.
-func offByOne(body *ast.BlockStmt, fn string) []site {
+func offByOne(body *ast.BlockStmt, fn string, skip map[*ast.BlockStmt]bool) []site {
 	var out []site
 	// replaceIn visits every field of n that holds an expression and offers
 	// a site when that expression is x±1.
 	var visit func(n ast.Node)
 	visit = func(n ast.Node) {
 		ast.Inspect(n, func(c ast.Node) bool {
+			if b, ok := c.(*ast.BlockStmt); ok && skip[b] {
+				return false
+			}
 			forEachExprSlot(c, func(get func() ast.Expr, set func(ast.Expr)) {
 				be, ok := get().(*ast.BinaryExpr)
 				if !ok || (be.Op != token.ADD && be.Op != token.SUB) {
@@ -307,17 +346,41 @@ func forEachExprSlot(n ast.Node, f func(get func() ast.Expr, set func(ast.Expr))
 	}
 }
 
+// isMutationSwitch reports whether e is exactly a bug-zoo switch,
+// X.mut.Has(M), with nothing else in the condition. A compound condition
+// such as "t != n.term && !n.mut.Has(M)" is real logic that runs with
+// correct code (the Figure 8 commit rule is written that way), so it is
+// mutated like any other.
 func isMutationSwitch(e ast.Expr) bool {
-	found := false
-	ast.Inspect(e, func(n ast.Node) bool {
-		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Has" {
-			if inner, ok := sel.X.(*ast.SelectorExpr); ok && inner.Sel.Name == "mut" {
-				found = true
-			}
+	for {
+		p, ok := e.(*ast.ParenExpr)
+		if !ok {
+			break
 		}
-		return !found
+		e = p.X
+	}
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Has" {
+		return false
+	}
+	inner, ok := sel.X.(*ast.SelectorExpr)
+	return ok && inner.Sel.Name == "mut"
+}
+
+// switchBodies returns the bodies of bug-zoo switch blocks in a function.
+func switchBodies(body *ast.BlockStmt) map[*ast.BlockStmt]bool {
+	skip := map[*ast.BlockStmt]bool{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		if x, ok := n.(*ast.IfStmt); ok && isMutationSwitch(x.Cond) {
+			skip[x.Body] = true
+		}
+		return true
 	})
-	return found
+	return skip
 }
 
 func recvName(e ast.Expr) string {

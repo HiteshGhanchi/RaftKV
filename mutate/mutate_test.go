@@ -26,21 +26,29 @@ func TestEnumerateFindsEveryOperatorOnce(t *testing.T) {
 		if m.Func == "T.String" {
 			t.Fatalf("String methods must be skipped: %s", m.ID)
 		}
-		if strings.Contains(m.Desc, "mut.Has") {
-			t.Fatalf("bug-zoo switches must be skipped: %s %s", m.ID, m.Desc)
+		if m.Desc == "if t.mut.Has(1) -> if true" || m.Desc == "if t.mut.Has(1) -> if false" || strings.Contains(m.Desc, "t.n = -1") {
+			t.Fatalf("a pure bug-zoo switch was mutated: %s %s", m.ID, m.Desc)
 		}
 	}
 	// Step has: if a<b&&b!=0 (if-true, if-false), < (boundary), && (logical),
 	// != (negate), t.n++ (remove), t.n = a+1 (remove, off-by-one), a >= b
 	// (boundary), t.n -= 2 (remove). Has has f&x != 0 (negate).
-	want := map[string]int{OpIfTrue: 1, OpIfFalse: 1, OpBoundary: 2, OpLogical: 1, OpNegate: 2, OpRemove: 3, OpOffByOne: 1}
+	// Commit adds: if term != cur && !mut.Has (if-true, if-false, != negate,
+	// && logical) and t.n++ in the else branch of a pure switch (remove). The
+	// pure switch's own body (t.n = 0) is skipped.
+	want := map[string]int{OpIfTrue: 2, OpIfFalse: 2, OpBoundary: 2, OpLogical: 2, OpNegate: 3, OpRemove: 4, OpOffByOne: 1}
 	for op, n := range want {
 		if ops[op] != n {
 			t.Errorf("%s: %d sites, want %d (all: %v)", op, ops[op], n, ops)
 		}
 	}
-	if len(ms) != 11 {
-		t.Errorf("%d mutants, want 11", len(ms))
+	if len(ms) != 16 {
+		t.Errorf("%d mutants, want 16", len(ms))
+	}
+	for _, m := range ms {
+		if m.Func == "Commit" && strings.Contains(m.Desc, "t.n = 0") {
+			t.Fatalf("the body of a pure bug-zoo switch was mutated: %s", m.ID)
+		}
 	}
 }
 
@@ -74,6 +82,9 @@ func TestApplyProducesParsableChangedSource(t *testing.T) {
 		if _, err := parser.ParseFile(token.NewFileSet(), "x.go", out, 0); err != nil {
 			t.Fatalf("%s: mutated source does not parse: %v", m.ID, err)
 		}
+		if string(out) == string(orig) {
+			t.Fatalf("%s: Apply returned the original source", m.ID)
+		}
 		if seen[string(out)] {
 			t.Fatalf("%s: same output as another mutant", m.ID)
 		}
@@ -103,4 +114,23 @@ func TestApplyBoundaryInIsUpToDate(t *testing.T) {
 		}
 	}
 	t.Fatal("isUpToDate boundary mutant not found")
+}
+
+// The description shows the operator that Apply actually changes, also in a
+// chain like a && b && c.
+func TestDescriptionMatchesTheAppliedChange(t *testing.T) {
+	ms, _ := EnumerateFile(sample)
+	for _, m := range ms {
+		if m.Op != OpLogical || m.Func != "Step" {
+			continue
+		}
+		out, err := Apply(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, after, ok := strings.Cut(m.Desc, " -> ")
+		if !ok || !strings.Contains(strings.Join(strings.Fields(string(out)), " "), after) {
+			t.Fatalf("%s: description %q not found in the mutated source", m.ID, m.Desc)
+		}
+	}
 }
