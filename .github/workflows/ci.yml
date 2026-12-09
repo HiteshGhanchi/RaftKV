@@ -23,3 +23,8 @@ jobs:
         run: make race
       - name: Chaos sweep (2000 seeds)
         run: make chaos SEEDS=2000
+      - name: Mutation testing sample (10 mutants of raft/, 300 seeds each)
+        if: matrix.go-version == '1.22'
+        run: |
+          go build -o bin/ ./cmd/...
+          ./bin/raftlab-mutants -sample 10 -k 300 -k2 0 -unit-timeout 20s -harness-timeout 60s -baseline results/mutants.json

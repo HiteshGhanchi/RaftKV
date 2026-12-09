@@ -8,7 +8,7 @@ Progress: **P1 done (2026-11-27)**: structured trace, replayable fault schedule,
 debugger, shrinking with a regression corpus, run diffs, ShiViz export and fault annotations;
 minimised schedule, transcript and diff for all 8 mutations (`results/transcripts/`), tracing
 overhead measured, walkthrough in `docs/DEBUGGER.md`. Swarm testing (P8.2a) was built and measured
-but not made the default. Next in the approved order: P8.1, then P2.
+but not made the default. **P8.1 done (2026-12-09)**, see `docs/MUTANTS.md`. Next in the approved order: P2.
 
 Effort figures are estimates of focused build hours, not measurements. Calendar time depends
 mostly on the owner's review and ownership work.
@@ -296,6 +296,8 @@ P3/P4/P5. **Recommend not doing it.**
 Recommend a small `go/ast` mutator of our own over an existing tool, because existing Go mutation
 tools' maintenance state is `[TO VERIFY]` and the mutator must keep every mutant deterministic. A
 very strong headline (unit vs harness mutation score). **Strongly recommend; can run alongside P1.**
+
+*Outcome (2026-12-09):* done for `raft/`: unit tests kill 76.9%, the harness 73.1% and either 88.3% of the 376 compiled mutants. See [`MUTANTS.md`](MUTANTS.md).
 
 **P8.2a Swarm testing.** 4–6 h, cheap, done in the P1.3 seed-moving commit. **Recommend.**
 **P8.2b Coverage-guided search.** 25–40 h, research-level risk; read Mallory first `[TO VERIFY]`.

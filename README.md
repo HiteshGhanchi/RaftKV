@@ -73,9 +73,10 @@ sharding (see [Limitations](#limitations)).
 | [`harness/`](harness/) | A whole cluster in the simulator: fault schedule (recorded as data and replayable), retrying clients, invariant checks, sweeps, shrinking of failing runs. |
 | [`debug/`](debug/) | Time-travelling debugger over a simulated run: step, breakpoints, go back, diff two runs, ShiViz export. |
 | [`mutation/`](mutation/) | The bug zoo switches. |
+| [`mutate/`](mutate/) | Automatic mutation testing: one small change at a time to `raft/`, applied as a build overlay. |
 | [`server/`](server/), [`transport/`](transport/), [`client/`](client/) | The real networked system over HTTP. |
 | [`spec/`](spec/) | TLA+ spec of election and replication, with the same property names as the Go invariants. |
-| [`cmd/`](cmd/) | `raftlab-server`, `raftlab` (CLI), `raftlab-chaos`, `raftlab-debug`, `raftlab-bench`. |
+| [`cmd/`](cmd/) | `raftlab-server`, `raftlab` (CLI), `raftlab-chaos`, `raftlab-debug`, `raftlab-bench`, `raftlab-mutants`. |
 
 ---
 
@@ -220,6 +221,25 @@ max 733 ms. The election timeout is 100–200 ms.
   state.
 - TLC simulation at terms ≤ 4, logs ≤ 3, 3 messages: no violation in 1,077,780 random behaviours.
 
+### Mutation testing ([`docs/MUTANTS.md`](docs/MUTANTS.md), [`results/mutants.json`](results/mutants.json))
+
+A tool makes one small change to `raft/` at a time (a `<` becomes `<=`, an `if` condition becomes
+`true`, a statement is deleted) and checks whether the unit tests or a 2,000-seed chaos run notice.
+Survivors are run to 10,000 seeds. Over the compiled mutants:
+
+| | Before (371 compiled) | After (376 compiled) |
+|---|---|---|
+| Killed by unit tests | 65.5% | 76.9% |
+| Killed by the chaos harness | 72.2% | 73.1% |
+| Killed by either | 79.8% | 88.3% |
+| Survived | 75 | 44 |
+
+The survivors led to 16 new tests in `raft/gaps_test.go` (13 after the first run, 3 after the final
+run), and to a harness check that at least one client operation completes after the faults stop. Every survivor is classified in
+[`docs/MUTANTS.md`](docs/MUTANTS.md): 18 are equivalent (argued by reading the code, not proven),
+16 affect only liveness or speed, which the harness does not measure, and 10 are internal checks,
+bug-zoo code or unreachable guards.
+
 ---
 
 ## Bugs the harness found in my own code
@@ -280,6 +300,7 @@ Ongaro's `raft.tla`.
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Every planning question (deadline, environment, scope, design trade-offs) with the answer or decision and who made it |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Figure 2 rule → code, and spec property → Go assertion |
 | [`docs/BUGZOO.md`](docs/BUGZOO.md) | Each mutation: what it breaks, why it is caught, how to replay it |
+| [`docs/MUTANTS.md`](docs/MUTANTS.md) | Automatic mutation testing of `raft/`: the scores, every surviving mutant and why it survived, and the tests added from them |
 | [`docs/DEBUGGER.md`](docs/DEBUGGER.md) | The replay debugger, shrinking and diffs, with a walkthrough of the Figure 8 bug |
 | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Benchmark method, raw results and caveats |
 | [`docs/WRITEUP.md`](docs/WRITEUP.md) | One-page summary / blog draft |

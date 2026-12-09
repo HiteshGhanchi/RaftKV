@@ -245,3 +245,46 @@ vote up-to-date check is caught by the unit tests, but the harness passed it on 
 that change no election can be won, nothing happens, and the harness only checked safety. Doing
 nothing is safe. So the design adds a progress check: after faults stop, the cluster must complete
 at least one client operation.
+
+## 15. P8.1 run: automatic mutation testing (2026-12-09)
+
+I ran the mutants of `raft/` against the unit tests and the chaos harness. The first full run found
+75 survivors. After fixes and 16 new tests, the final run kills 88.3% of the 376 compiled mutants,
+up from 79.8%. Unit tests alone kill 76.9% (was 65.5%), and the harness alone kills 73.1% (was
+72.2%). 44 mutants survive, and each one is classified in `docs/MUTANTS.md`. The classification
+is my reading of the code, not a proof.
+
+Things that went wrong on the way:
+
+- **The machine ran out of memory, twice.** Mutant `raft/log.go:37:2` removes `l.stable =
+  l.lastIndex()` from `newLog`. The simulated disk then grows without limit, and that killed my
+  whole session both times. Now every test and harness process runs under a 4,096 MiB
+  virtual-memory cap. The mutant fails in about 4 seconds and counts as a crash. The unit tests never catch it.
+- **A reboot stopped the run at mutant 273.** I added `-progress`, a JSON Lines file that records
+  each finished mutant. The same command skips those on the next run. Its first line is a config
+  header, so a resume with different flags fails instead of mixing two setups.
+- **Review found bugs in my own runner.** The bug-zoo filter also skipped the Figure 8 commit
+  condition. Panics were counted as "unknown". Timed-out tests left `raft.test` processes running,
+  so each run now gets its own process group. Baseline comparisons ignored the seed budget, and
+  `Seconds` was always 0. The nightly job would have hit GitHub's time limit, so it now runs in
+  four shards. Build timeouts were counted as compile errors. Nothing checked that the unmutated
+  code passes first. Mutant ids change when lines move, so the baseline matches on id and
+  description as well.
+- **The Figure 8 mutant did not compile.** Its `if` has an init statement (`if t, _ := ...;`),
+  which my mutator could not rewrite. Now an if-true or if-false on such a line becomes
+  `(cond) || true` or `(cond) && false`. That mutant is killed by the unit tests and by the
+  harness's `LeaderCompleteness` check, which is the same failure the bug zoo's `commit-prev-term`
+  mutation shows.
+- **A gofmt slip failed CI** on the runner commit. I fixed it in a separate commit.
+
+The final run had 47 survivors. Three were real gaps, and I added a test for each:
+`TestWithoutCheckQuorumIsolatedLeaderKeepsRole` (a leader without CheckQuorum keeps its role),
+`TestHigherTermFromResponseIsPersisted` (a higher term learned from a response must reach
+persistence) and `TestStaleAppendReplyDoesNotLowerMatch` (a stale reply must not move `matchIndex`
+back). Re-running those three with `-id` shows them killed by the unit tests.
+
+The lesson I keep coming back to: most harness kills are not safety failures. 126 of the 275
+harness kills are `Progress` failures. Many mutants stop the cluster from doing anything, and
+doing nothing is safe, so the safety checks cannot notice that on their own. The 16 mutants that only slow the cluster down are
+out of reach for the harness, because it does not measure speed. Next is the same run for
+`storage/` and `kv/`.

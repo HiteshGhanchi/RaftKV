@@ -5,7 +5,7 @@ break, or as a new contributor. It says how to get everything running from a fre
 finished, what is in progress (with the exact next steps), and what comes after. Keep it current:
 update the "Status" and "In progress" sections in the same commit as the work.
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-09.
 
 ---
 
@@ -108,56 +108,59 @@ Measurement tools: `./bin/raftlab-chaos -overhead -seeds 500` (tracing cost) and
 | CI on GitHub | done | `.github/workflows/ci.yml` |
 | **P1 replay debugger** (trace, replayable schedule, time travel, shrinking, diff, ShiViz, corpus, transcripts) | done | `debug/`, `docs/DEBUGGER.md` |
 | P8.2a swarm testing | built and measured, not the default | `docs/BUGZOO.md` |
-| **P8.1 automatic mutation testing** | **in progress** | section 5 |
+| **P8.1 automatic mutation testing** (`raft/`) | **done** | `docs/MUTANTS.md`, section 5 |
+| P8.1 for `storage/` and `kv/` | approved, not started | section 5 |
 | Ownership exercises (re-implement four core functions) | not started | `docs/BUILD_GUIDE.md` steps 6–8, `docs/OWNERSHIP.md` |
 
 History of how each part was built, with problems and fixes: `docs/JOURNAL.md`.
 
-## 5. In progress: P8.1 automatic mutation testing
+## 5. Done: P8.1 automatic mutation testing (`raft/`)
 
-Design (approved): `docs/design/P8.1-mutation-testing.md`. First version covers `raft/` only.
+Design: `docs/design/P8.1-mutation-testing.md`. Results and the survivor report: `docs/MUTANTS.md`.
+Raw data: `results/mutants-before.json` (first full run) and `results/mutants.json` (final run).
+The three mutants that the later tests killed are re-run with `-id`, and the merged file lists them
+in its `Reruns` field.
 
-**Done and pushed**
-- `mutate/`: the mutator (387 mutants of `raft/`, stable ids, applied with `-overlay`, never
-  touching files). Tests in `mutate/mutate_test.go`.
-- Harness `Progress` check (liveness after faults stop), verified on 10,000 seeds; bug zoo,
-  corpus, transcripts and docs regenerated.
+**Result (`raft/`, 376 compiled mutants):** killed by unit tests 76.9%, by the harness 73.1%, by
+either 88.3%. 44 mutants survive. Each survivor is classified in `docs/MUTANTS.md` as equivalent
+(argued by reading the code, not proven), liveness or performance only, or a gap that was closed.
 
-- `cmd/raftlab-mutants/`: the runner. Build, unit tests, then 2000 harness seeds per mutant and
-  survivors re-run to 10,000; timeouts and crashes count as kills; `-baseline` makes CI fail when a
-  previously killed mutant survives (fairly, within the seed budget used). Tests in
-  `cmd/raftlab-mutants/main_test.go`.
-- Every test and harness process runs under a virtual-memory cap (`-mem`, default 4096 MiB). This
-  matters: mutant `raft/log.go:37:2:remove-stmt` (dropping `l.stable = l.lastIndex()` in `newLog`)
-  makes the simulated disk grow without bound and, before the cap existed, exhausted the
-  machine's memory twice. With the cap it fails in about 4 seconds and counts as a harness kill
-  (crash). The unit tests do not catch it.
+**What is in the repo**
+- `mutate/`: the `go/ast` mutator. Seven operators, stable ids (`file:line:col:operator`), applied
+  with `go build -overlay` and `go test -overlay`, so no file changes. Tests: `mutate/mutate_test.go`.
+- `cmd/raftlab-mutants/`: the runner. It checks that the unmutated code passes, runs the unit tests
+  of `./raft ./peer ./storage ./kv`, then 2,000 harness seeds per mutant, and re-runs survivors to
+  10,000 seeds. Panics, crashes (virtual-memory cap `-mem`, default 4096 MiB) and timeouts count as
+  kills. Tests: `cmd/raftlab-mutants/main_test.go`.
+- Harness `Progress` check (`harness/harness.go`): after the faults stop, at least one client
+  operation must complete.
+- `raft/gaps_test.go`: 16 tests written from the survivors.
+- CI runs a sample of 10 mutants with `-baseline results/mutants.json` (`.github/workflows/ci.yml`).
+  The baseline check fails the job if a mutant that the baseline lists as killed now survives.
+- Nightly: `.github/workflows/mutants-nightly.yml` runs the full set in 4 shards (`-shard N/4`) at
+  03:00 UTC. It can also be started by hand from the Actions tab (`workflow_dispatch`).
 
-**Written but not yet committed** (they need `results/mutants.json` as their baseline, so they go
-in together with it): a CI step running `./bin/raftlab-mutants -sample 20 -k 500 -k2 0 -baseline
-results/mutants.json`, and `.github/workflows/mutants-nightly.yml` (daily full run at 03:00 UTC plus
-manual `workflow_dispatch`, report uploaded as an artifact). If they are missing on a new machine,
-recreate them from this description.
+**Re-run**
 
-**Next steps, in order**
-1. Run the full set:
-   `make build && ./bin/raftlab-mutants -progress data/mutants-progress.jsonl -out results/mutants.json`.
-   It takes hours on a laptop (survivors are re-run to 10,000 seeds), so run it detached with its
-   output in `data/`. `-progress` records each finished mutant; after an interruption (a reboot
-   stopped one attempt at mutant 273) the same command skips what is done and carries on.
-2. Write `docs/MUTANTS.md`: the summary (unit-only, harness-only, both, survivors), a table by
-   operator and by property, and every survivor classified as *equivalent* (one-line argument),
-   *liveness-only*, or *real gap*.
-3. For each real gap, add a unit test or harness check, re-run those mutants with `-id`, and
-   update the report.
-4. README section with the headline (unit score vs harness score vs combined), a line in
-   `docs/JOURNAL.md`, and mark P8.1 done here and in `docs/PLAN_V2.md`.
-5. Commit the runner, workflows, `results/mutants.json` and docs together; push; check that the
-   CI sample step and a manual run of the nightly workflow (`workflow_dispatch`) pass.
-6. Second step of P8.1 (approved for later): the same for `storage/` and `kv/` (`-pkg storage`,
-   `-pkg kv`; the unit list may need `./server` for `kv`).
+```bash
+make build
+./bin/raftlab-mutants -list
+./bin/raftlab-mutants -id raft/raft.go:215:7:if-true
+./bin/raftlab-mutants -progress data/mutants-progress.jsonl -out results/mutants.json
+```
+
+The full run takes about 1.5 hours on 16 CPUs. Keep its output in `data/`. The same command resumes
+after an interruption: `-progress` skips the mutants already recorded in the file, and it refuses a
+file written with different flags. A change to `raft/` moves mutant ids and can change the results,
+so re-run the full set and update `results/mutants.json`, the README and `docs/MUTANTS.md` together.
+
+**Remaining follow-up (approved, not started):** the same for `storage/` and `kv/`, with
+`-pkg storage` and `-pkg kv`. The unit-test list may need `./server` for `kv`. Add the results and
+the survivor classes for each package to `docs/MUTANTS.md`.
 
 ## 6. After P8.1, in order
+
+The next phase is **P2** (item 1 below).
 
 Full descriptions, effort estimates and sources: `docs/PLAN_V2.md`. Each item starts with a design
 note.

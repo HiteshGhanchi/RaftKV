@@ -230,3 +230,58 @@ func TestProbingFollowerGetsOneAppendAtATime(t *testing.T) {
 		t.Fatalf("%d more AppendEntries sent to a probing follower that has not answered, want 0", sent)
 	}
 }
+
+// Without CheckQuorum a leader keeps its role even when it hears from no one;
+// stepping down is CheckQuorum's job only (thesis §6.2).
+func TestWithoutCheckQuorumIsolatedLeaderKeepsRole(t *testing.T) {
+	tn := newTestNet(t, 3, func(c *Config) { c.CheckQuorum = false })
+	tn.nodes[1].Campaign()
+	tn.drain()
+	tn.isolate(1)
+	for range 3 * tn.nodes[1].cfg.ElectionTick {
+		tn.nodes[1].Tick()
+		tn.drain()
+	}
+	if tn.nodes[1].state != Leader {
+		t.Fatal("leader without CheckQuorum stepped down")
+	}
+}
+
+// A higher term learned from a response sends no message, but it is still
+// persistent state (Figure 2: currentTerm is updated on stable storage), so
+// the node must report work and hand out the new term in the next Ready.
+func TestHigherTermFromResponseIsPersisted(t *testing.T) {
+	tn := newTestNet(t, 3, nil)
+	tn.nodes[1].Campaign()
+	tn.drain()
+	ld := tn.nodes[1]
+	newTerm := ld.term + 1
+	ld.Step(Message{Type: MsgAppResp, From: 2, To: 1, Term: newTerm, Reject: true})
+	if !ld.HasReady() {
+		t.Fatal("no Ready after the term changed")
+	}
+	if rd := ld.Ready(); rd.HardState.Term != newTerm {
+		t.Fatalf("Ready.HardState.Term = %d, want %d", rd.HardState.Term, newTerm)
+	}
+}
+
+// A delayed success reply for an older index must not move matchIndex
+// backwards (Figure 2: matchIndex increases monotonically).
+func TestStaleAppendReplyDoesNotLowerMatch(t *testing.T) {
+	tn := newTestNet(t, 3, nil)
+	tn.nodes[1].Campaign()
+	tn.drain()
+	ld := tn.nodes[1]
+	if _, _, err := ld.Propose([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	tn.drain()
+	match := ld.prs[2].match
+	if match < 2 {
+		t.Fatalf("match for node 2 is %d after replication, want at least 2", match)
+	}
+	ld.Step(Message{Type: MsgAppResp, From: 2, To: 1, Term: ld.term, Index: match - 1})
+	if got := ld.prs[2].match; got != match {
+		t.Fatalf("stale reply moved match from %d to %d", match, got)
+	}
+}

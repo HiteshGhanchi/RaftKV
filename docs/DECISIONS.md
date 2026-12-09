@@ -217,3 +217,5 @@ decisions M1–M6: an own `go/ast` mutator run through `-overlay` (M1), the clas
 liveness-only mutants are caught (M4, prompted by a spike mutant that the harness missed), timeouts
 counted as kills (M5), and a CI sample plus a nightly full run (M6). The owner approved all six, `raft/` only for the first version, and the nightly workflow.
 
+*Outcome (2026-12-09):* done for `raft/`. Unit tests alone kill 76.9% of the 376 compiled mutants (65.5% in the first run), the harness alone 73.1% (72.2%), and either 88.3% (79.8%). 44 mutants survive; each is classified in [`MUTANTS.md`](MUTANTS.md), with the equivalence arguments read from the code and not proven. Survivors led to 16 new tests in `raft/gaps_test.go`, and the harness gained the `Progress` check. `storage/` and `kv/` are the approved second step.
+
