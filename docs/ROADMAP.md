@@ -111,7 +111,8 @@ Measurement tools: `./bin/raftlab-chaos -overhead -seeds 500` (tracing cost) and
 | **P1 replay debugger** (trace, replayable schedule, time travel, shrinking, diff, ShiViz, corpus, transcripts) | done | `debug/`, `docs/DEBUGGER.md` |
 | P8.2a swarm testing | built and measured, not the default | `docs/BUGZOO.md` |
 | **P8.1 automatic mutation testing** (`raft/`) | **done** | `docs/MUTANTS.md`, section 5 |
-| P8.1 for `storage/` and `kv/` | approved, not started | section 5 |
+| P8.1 for `storage/` and `kv/` | in progress | section 5 |
+| **P2 browser site** | design approved 2026-12-09, M1 next | `docs/design/P2-browser.md` |
 | Ownership exercises (re-implement four core functions) | not started | `docs/BUILD_GUIDE.md` steps 6–8, `docs/OWNERSHIP.md` |
 
 History of how each part was built, with problems and fixes: `docs/JOURNAL.md`.
@@ -162,7 +163,8 @@ the survivor classes for each package to `docs/MUTANTS.md`.
 
 ## 6. After P8.1, in order
 
-The next phase is **P2** (item 1 below).
+The next phase is **P2** (item 1 below). Its design is approved: `docs/design/P2-browser.md`
+(milestones M1–M11; the site goes live at the end of M6).
 
 Full descriptions, effort estimates and sources: `docs/PLAN_V2.md`. Each item starts with a design
 note.

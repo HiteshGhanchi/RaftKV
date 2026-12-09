@@ -164,8 +164,8 @@ approval.
 | Q10 | Hardware for multi-machine tests (P4.6)? | Decides whether P4.6 needs cloud machines. | **[OPEN]** | owner |
 | Q11 | Which phases matter most? | Can reorder the plan. | **[OPEN]** The approved order assumes debugger, website, P8.1. | owner |
 | Q12 | Ownership gate status? | P1 code waits for it. | **Deferred by the owner** (2026-11-27): the P1 code was built first; the owner does the four exercises in `docs/BUILD_GUIDE.md` afterwards and records them in `docs/OWNERSHIP.md`. | owner |
-| Q13 | Website address? | Links on the resume and README. | **[OPEN]** `hiteshghanchi.github.io/RaftKV` costs nothing; a custom domain costs money. | owner |
-| Q14 | Analytics on the site? | Evidence of real use vs. privacy. | **[OPEN]** Proposed: GoatCounter (cookieless) or none. | owner |
+| Q13 | Website address? | Links on the resume and README. | **`hiteshghanchi.github.io/RaftKV`** (free; relative links keep a custom domain possible later). Decided 2026-12-09 with the P2 design. | owner |
+| Q14 | Analytics on the site? | Evidence of real use vs. privacy. | **GoatCounter (hosted)**: page views plus two events (challenge solved, shared link opened), stated on the About page. The owner creates the account. Decided 2026-12-09. | owner |
 
 ### Design decisions for v2 (two options each; reasoning in `PLAN_V2.md`)
 
@@ -203,11 +203,26 @@ such as indexes shift when faults are removed.
 with trace hashes identical to native on 53 runs (a spike outside the repo; P2 adds a command and a `results/` file for it before it is quoted in the README). TinyGo was not tested.
 
 **V7. Website frontend.** (a) Plain TypeScript and SVG built with esbuild. (b) Svelte or Preact.
-**Chosen: (a):** at most 5 nodes on screen, few dependencies, easy to explain.
+**Chosen: (a):** at most 5 nodes on screen, few dependencies, easy to explain. *Amended 2026-12-09 by
+P2 decision W8:* built with `tsc` only, no bundler.
 
 **V8. Phases not planned.** P7 sharding, P8.9 cross-shard transactions, P8.7 an own
 linearizability checker, and a gRPC transport (unless profiling shows the transport dominates).
 P8.4 only in a scoped form. Reason: high cost for little extra signal over the planned phases.
+
+### P2 browser site (approved by the owner 2026-12-09)
+
+Design note: [`design/P2-browser.md`](design/P2-browser.md). The owner approved decisions W1–W13 as
+recommended: one JSON call across the JS/Go boundary (W1); a full snapshot after every command (W2);
+a platform-independent `bridge/` package with thin wasm glue (W3); back and goto by re-execution with
+request coalescing (W4); clicked faults inserted at `Now()+1ns` into the recorded schedule, with an
+Explore and a Manual mode (W5); share links encoded in Go (W6); challenges solved by crafting faults
+that break the mutated code and leave correct code passing, with any safety or linearizability
+failure accepted (W7); `tsc` only (W8); Porcupine's own view for linearizability (W9); a build-time
+generator for the engineering page (W10); hand-written learn pages (W11); Playwright with Chromium in
+CI (W12); and a warning banner for links from an older engine (W13). Also approved: the six learn
+topics, the address (Q13) and analytics (Q14) above, and turning on GitHub Pages at the end of
+milestone M6.
 
 ### P8.1 automatic mutation testing (approved by the owner 2026-11-27)
 
