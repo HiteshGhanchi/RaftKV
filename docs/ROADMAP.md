@@ -5,6 +5,8 @@ break, or as a new contributor. It says how to get everything running from a fre
 finished, what is in progress (with the exact next steps), and what comes after. Keep it current:
 update the "Status" and "In progress" sections in the same commit as the work.
 
+The overall plan (original brief, v2 phases) starts at `docs/PLAN.md`.
+
 Last updated: 2026-12-09.
 
 ---
