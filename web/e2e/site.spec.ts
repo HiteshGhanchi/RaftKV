@@ -241,3 +241,50 @@ test("a repro file opens, and a reload keeps its run", async ({ page }) => {
   expect(await traceHash(page)).toBe(hash);
   expect(errors).toEqual([]);
 });
+
+test("the history lists client operations, links them to steps and draws Porcupine's view", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("play.html#seed=7");
+  await opened(page);
+  await page.locator("#t-history").click();
+  await expect(page.locator("#h-verdict")).toContainText("linearizability: linearizable");
+  const rows = page.locator("#h-body tr");
+  expect(await rows.count()).toBeGreaterThan(10);
+  expect(await page.locator(".ops-strip rect").count()).toBe(await rows.count());
+  // A step button goes to that step, and the operation is then in flight.
+  const button = rows.nth(10).locator("td:nth-child(4) button");
+  const to = Number(await button.textContent());
+  await button.click();
+  await atStep(page, to);
+  await expect(rows.nth(10)).toHaveClass(/now/);
+  // Porcupine's own page, in a sandbox with scripts only.
+  await page.locator("#h-viz").click();
+  await expect(page.locator("#h-frame")).toBeVisible({ timeout: 30_000 });
+  expect(await page.locator("#h-frame").getAttribute("sandbox")).toBe("allow-scripts");
+  await expect(page.frameLocator("#h-frame").locator("#canvas svg")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the history follows a fault edit made with its tab open", async ({ page }) => {
+  await page.goto("play.html#seed=3&faults=manual&step=400");
+  await opened(page);
+  await atStep(page, 400);
+  await page.locator("#t-history").click();
+  await expect(page.locator("#h-verdict")).toContainText("operations");
+  const rowsOf = async () => (await page.locator("#h-body").innerText()).trim();
+  const before = await rowsOf();
+  await page.locator("#f-node").selectOption("1");
+  await page.locator("#f-crash").click();
+  await expect(page.locator("#engine-status")).toContainText("Fault schedule changed");
+  await expect.poll(rowsOf).not.toBe(before);
+  const after = await rowsOf();
+  // The same run opened fresh from its link shows the same history.
+  await page.locator("#t-share").click();
+  const url = await page.locator("#s-link").inputValue();
+  await page.goto("about:blank");
+  await page.goto(url);
+  await opened(page);
+  await page.locator("#t-history").click();
+  await expect(page.locator("#h-verdict")).toContainText("operations");
+  expect(await rowsOf()).toBe(after);
+});

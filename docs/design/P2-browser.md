@@ -239,7 +239,8 @@ about 104 days, and a run lasts 6 s. Seeds, trace hashes and the engine id are *
 | `node` | `{id}` | that node's full log | none |
 | `events` | `{from, limit, kinds?}` | one page of events (the full stream is 1.46 MB p50, too big to send whole) | none |
 | `result` | none | shadow run's `Result` summary, client operations, annotations | cached |
-| `viz` | none | Porcupine HTML (string) | one verbose check |
+| `viz` | none | Porcupine HTML (string; `check.History.VisualizeTo`, at most 4 MB) | one verbose check |
+| `history` | none (added in M8) | `history: {ops, total, linearizability}`: the shadow run's client operations by call time (at most 2,000), each with its call and answer steps, taken from the `client-call` and `client-ok` events (a client runs one operation at a time) | none |
 | `link` / `repro` | none | `{fragment, chars}` / repro JSON for download | none |
 | `check` | none: judges the open run (built in M5 this way, so the page sends no schedule) | `verdict: {mutated, correct, solved, why}` | 2 runs |
 | `diff` | none: the open run against correct code on the same fault schedule (added in M7; `debug.Diff`, as `raftlab-debug -diff`) | `diff: {same, index, step, common, mutated, correct, mutatedResult, correctResult, mutatedEvents, correctEvents}` | 2 runs, holding both runs' events in memory at once (the largest repro Validate allows, 7 nodes and 60 s, gave about 800k events and took 1.16 s natively in the M7 review; a slow browser can hit the 15 s watchdog there, and the page then says so) |

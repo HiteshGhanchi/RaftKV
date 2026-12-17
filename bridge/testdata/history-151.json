@@ -1,0 +1,235 @@
+{
+  "api": 1,
+  "history": {
+    "linearizability": "not checked (run stopped at violation)",
+    "ops": [
+      {
+        "call": 0,
+        "callStep": 1,
+        "client": 2,
+        "op": "append(k0, \"3.1;\")",
+        "result": "ok",
+        "return": 139680168,
+        "returnStep": 171
+      },
+      {
+        "call": 0,
+        "callStep": 2,
+        "client": 3,
+        "op": "put(k2, \"4.1;\")",
+        "result": "ok",
+        "return": 856463196,
+        "returnStep": 935
+      },
+      {
+        "call": 3000000,
+        "callStep": 5,
+        "client": 0,
+        "op": "get(k1)",
+        "result": "\"2.1;\"",
+        "return": 133220031,
+        "returnStep": 159
+      },
+      {
+        "call": 4000000,
+        "callStep": 8,
+        "client": 1,
+        "op": "append(k1, \"2.1;\")",
+        "result": "ok",
+        "return": 130883134,
+        "returnStep": 151
+      },
+      {
+        "call": 131883134,
+        "callStep": 155,
+        "client": 1,
+        "op": "put(k2, \"2.2;\")",
+        "result": "ok",
+        "return": 225976979,
+        "returnStep": 318
+      },
+      {
+        "call": 137220031,
+        "callStep": 166,
+        "client": 0,
+        "op": "append(k2, \"1.1;\")",
+        "result": "ok",
+        "return": 159219959,
+        "returnStep": 210
+      },
+      {
+        "call": 141680168,
+        "callStep": 175,
+        "client": 2,
+        "op": "get(k2)",
+        "result": "\"2.2;\"",
+        "return": 157630582,
+        "returnStep": 203
+      },
+      {
+        "call": 159219959,
+        "callStep": 211,
+        "client": 0,
+        "op": "get(k0)",
+        "result": "\"3.1;\"",
+        "return": 181877020,
+        "returnStep": 249
+      },
+      {
+        "call": 159630582,
+        "callStep": 213,
+        "client": 2,
+        "op": "get(k2)",
+        "result": "\"2.2;1.1;\"",
+        "return": 179877020,
+        "returnStep": 246
+      },
+      {
+        "call": 182877020,
+        "callStep": 251,
+        "client": 0,
+        "op": "append(k2, \"1.2;\")",
+        "result": "ok",
+        "return": 205581140,
+        "returnStep": 280
+      },
+      {
+        "call": 184877020,
+        "callStep": 255,
+        "client": 2,
+        "op": "append(k2, \"3.2;\")",
+        "result": "ok",
+        "return": 212799839,
+        "returnStep": 296
+      },
+      {
+        "call": 205581140,
+        "callStep": 281,
+        "client": 0,
+        "op": "put(k1, \"1.3;\")",
+        "result": "ok",
+        "return": 787316059,
+        "returnStep": 807
+      },
+      {
+        "call": 217799839,
+        "callStep": 306,
+        "client": 2,
+        "op": "get(k2)",
+        "result": "\"2.2;1.1;1.2;3.2;\"",
+        "return": 749807747,
+        "returnStep": 744
+      },
+      {
+        "call": 232976979,
+        "callStep": 331,
+        "client": 1,
+        "op": "append(k0, \"2.3;\")",
+        "result": "ok",
+        "return": 844424438,
+        "returnStep": 909
+      },
+      {
+        "call": 750807747,
+        "callStep": 747,
+        "client": 2,
+        "op": "get(k2)",
+        "result": "\"2.2;1.1;1.2;3.2;\"",
+        "return": 767419236,
+        "returnStep": 776
+      },
+      {
+        "call": 774419236,
+        "callStep": 785,
+        "client": 2,
+        "op": "append(k1, \"3.3;\")",
+        "result": "ok",
+        "return": 803202060,
+        "returnStep": 836
+      },
+      {
+        "call": 789316059,
+        "callStep": 811,
+        "client": 0,
+        "op": "put(k2, \"1.4;\")",
+        "result": "ok",
+        "return": 809038020,
+        "returnStep": 848
+      },
+      {
+        "call": 809202060,
+        "callStep": 849,
+        "client": 2,
+        "op": "get(k1)",
+        "result": "\"1.3;3.3;\"",
+        "return": 836399299,
+        "returnStep": 894
+      },
+      {
+        "call": 813038020,
+        "callStep": 856,
+        "client": 0,
+        "op": "put(k2, \"1.5;\")",
+        "result": "ok",
+        "return": 842424438,
+        "returnStep": 903
+      },
+      {
+        "call": 843399299,
+        "callStep": 905,
+        "client": 2,
+        "op": "put(k1, \"3.4;\")",
+        "result": "ok",
+        "return": 877490918,
+        "returnStep": 982
+      },
+      {
+        "call": 846424438,
+        "callStep": 912,
+        "client": 1,
+        "op": "append(k0, \"2.4;\")",
+        "result": "ok",
+        "return": 888130882,
+        "returnStep": 1002
+      },
+      {
+        "call": 847424438,
+        "callStep": 915,
+        "client": 0,
+        "op": "put(k2, \"1.6;\")",
+        "result": "",
+        "return": 4006205604,
+        "unknown": true
+      },
+      {
+        "call": 865463196,
+        "callStep": 952,
+        "client": 3,
+        "op": "put(k0, \"4.2;\")",
+        "result": "",
+        "return": 4006205604,
+        "unknown": true
+      },
+      {
+        "call": 884490918,
+        "callStep": 996,
+        "client": 2,
+        "op": "append(k2, \"3.5;\")",
+        "result": "",
+        "return": 4006205604,
+        "unknown": true
+      },
+      {
+        "call": 892130882,
+        "callStep": 1011,
+        "client": 1,
+        "op": "put(k1, \"2.5;\")",
+        "result": "",
+        "return": 4006205604,
+        "unknown": true
+      }
+    ],
+    "total": 25,
+    "unknown": 4
+  }
+}

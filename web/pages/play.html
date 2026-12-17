@@ -86,6 +86,7 @@ faults stop. Click or drag the trace to move there.</p>
 <button type="button" role="tab" id="t-events" aria-controls="p-events" aria-selected="false">Events</button>
 <button type="button" role="tab" id="t-faults" aria-controls="p-faults" aria-selected="false">Faults</button>
 <button type="button" role="tab" id="t-debug" aria-controls="p-debug" aria-selected="false">Debug</button>
+<button type="button" role="tab" id="t-history" aria-controls="p-history" aria-selected="false">History</button>
 <button type="button" role="tab" id="t-compare" aria-controls="p-compare" aria-selected="false">Compare</button>
 <button type="button" role="tab" id="t-share" aria-controls="p-share" aria-selected="false">Share</button>
 </div>
@@ -154,6 +155,22 @@ faults stop. Click or drag the trace to move there.</p>
 <ol id="bp-list" class="plan" aria-label="Breakpoints"></ol>
 <p><button type="button" id="bp-continue">Continue to the next breakpoint</button></p>
 <p id="bp-status" class="note" role="status"></p>
+</div>
+
+<div id="p-history" role="tabpanel" aria-labelledby="t-history" tabindex="0" hidden>
+<p class="note">Every client operation of the full run, from its call to its answer. Click a bar, or a step in the table, to go there. Bars marked as in flight are waiting at the cursor.</p>
+<p id="h-verdict"></p>
+<div id="h-strip" class="ops-host"></div>
+<div class="table-wrap ops-wrap" tabindex="0" role="region" aria-label="Client operations, scrolls">
+<table class="ops">
+<caption class="visually-hidden">Client operations by call time</caption>
+<thead><tr><th scope="col">Client</th><th scope="col">Operation</th><th scope="col">Answer</th><th scope="col">Called</th><th scope="col">Answered</th></tr></thead>
+<tbody id="h-body"></tbody>
+</table>
+</div>
+<p><button type="button" id="h-viz">Show Porcupine's history view</button></p>
+<p id="h-status" class="note" role="status"></p>
+<iframe id="h-frame" class="viz" title="Porcupine's view of the client history" sandbox="allow-scripts" hidden></iframe>
 </div>
 
 <div id="p-compare" role="tabpanel" aria-labelledby="t-compare" tabindex="0" hidden>

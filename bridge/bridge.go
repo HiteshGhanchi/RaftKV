@@ -32,6 +32,7 @@ type Bridge struct {
 	// Fault edits change a copy of it and reopen.
 	plan     *harness.Schedule
 	shadow   harness.Result // the shadow run of the open options
+	opSteps  opSteps        // steps of each client's calls and answers in the shadow run
 	manual   bool           // opened in Manual mode (no faults of its own)
 	readable bool           // opened from a seed with default options and never edited
 }
@@ -141,6 +142,10 @@ func (b *Bridge) Do(r Request) (resp Response) {
 		return b.check(r)
 	case "diff":
 		return b.diff()
+	case "history":
+		return b.history()
+	case "viz":
+		return b.viz()
 	default:
 		return Response{Error: fmt.Sprintf("unknown op %q", r.Op)}
 	}
@@ -325,8 +330,10 @@ func (b *Bridge) load(o harness.Options, manual, readable bool) {
 	var markers []Marker
 	activity := make([]int, ActivityBuckets)
 	end := o.Duration + o.Settle
+	steps := opSteps{calls: map[int64][]uint64{}, oks: map[int64][]uint64{}}
 	shadow := o
 	shadow.Sink = func(e sim.Event) {
+		steps.see(e)
 		if m, ok := marker(e); ok {
 			markers = append(markers, m)
 		}
@@ -364,7 +371,7 @@ func (b *Bridge) load(o harness.Options, manual, readable bool) {
 	if b.s != nil {
 		breaks = breakExprs(b.s)
 	}
-	b.s, b.run, b.plan, b.manual, b.readable, b.shadow = debug.Open(o), run, plan, manual, readable, res
+	b.s, b.run, b.plan, b.manual, b.readable, b.shadow, b.opSteps = debug.Open(o), run, plan, manual, readable, res, steps
 	for _, e := range breaks {
 		_ = b.s.AddBreak(e) // they parsed before, so they parse again
 	}

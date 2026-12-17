@@ -5,7 +5,9 @@ package check
 
 import (
 	"fmt"
+	"io"
 	"math"
+	"os"
 	"sort"
 	"time"
 
@@ -178,12 +180,26 @@ func (h *History) Linearizable(timeout time.Duration) Verdict {
 // Visualize writes Porcupine's interactive HTML view of the history to path,
 // which shows the longest linearizable prefix of a failing history.
 func (h *History) Visualize(path string) error {
-	_, info := porcupine.CheckOperationsVerbose(KVModel, h.toPorcupine(), 30*time.Second)
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := h.VisualizeTo(f, 30*time.Second); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// VisualizeTo writes the same view to w: one self-contained HTML page with
+// its script and data inline. timeout bounds the verbose check behind it.
+func (h *History) VisualizeTo(w io.Writer, timeout time.Duration) error {
+	_, info := porcupine.CheckOperationsVerbose(KVModel, h.toPorcupine(), timeout)
 	var notes []porcupine.Annotation
 	for _, a := range h.notes {
 		notes = append(notes, porcupine.Annotation{Tag: a.Row, Start: int64(a.Start), End: int64(a.End),
 			Description: a.Description, Details: a.Details, BackgroundColor: "#f3d9a4"})
 	}
 	info.AddAnnotations(notes)
-	return porcupine.VisualizePath(KVModel, info, path)
+	return porcupine.Visualize(KVModel, info, w)
 }

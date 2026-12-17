@@ -58,6 +58,26 @@ export interface Response {
   historyFrom?: number; // a fault edit changed the run from this time on (ns)
   verdict?: Verdict; // check: does the open run solve its challenge?
   diff?: Diff; // diff: the open run against correct code
+  history?: HistoryInfo; // history: the run's client operations
+  viz?: string; // viz: Porcupine's HTML view of the history
+}
+
+export interface HistoryInfo {
+  ops: ClientOp[]; // by call time
+  total: number; // operations in the run; more than ops.length if capped
+  unknown: number; // operations in the run that never got an answer
+  linearizability: string;
+}
+
+export interface ClientOp {
+  client: number;
+  op: string; // get(k1), put(k1, "v") or append(k1, "v")
+  result: string; // a get's value (quoted), "ok", or "" when unknown
+  unknown?: boolean;
+  call: number; // ns
+  return: number; // ns
+  callStep: number;
+  returnStep?: number;
 }
 
 export interface Diff {

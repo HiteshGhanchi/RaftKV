@@ -75,8 +75,10 @@ type Response struct {
 	// re-executed to the same virtual time, and differs from this time on (ns).
 	HistoryFrom *int64 `json:"historyFrom,omitempty"`
 	// Verdict answers the check op: does the open run solve its challenge?
-	Verdict *Verdict `json:"verdict,omitempty"`
-	Diff    *Diff    `json:"diff,omitempty"`
+	Verdict *Verdict     `json:"verdict,omitempty"`
+	Diff    *Diff        `json:"diff,omitempty"`
+	History *HistoryInfo `json:"history,omitempty"`
+	Viz     string       `json:"viz,omitempty"` // Porcupine's HTML page
 }
 
 // LinkInfo is a share link fragment (without '#').
@@ -275,4 +277,26 @@ type Diff struct {
 	CorrectResult Result  `json:"correctResult"`
 	MutatedEvents int     `json:"mutatedEvents"`
 	CorrectEvents int     `json:"correctEvents"`
+}
+
+// HistoryInfo is the history op's answer: the shadow run's client
+// operations, ordered by call time.
+type HistoryInfo struct {
+	Ops             []ClientOp `json:"ops"`
+	Total           int        `json:"total"`   // operations in the run; more than len(ops) if capped
+	Unknown         int        `json:"unknown"` // operations in the run that never got an answer
+	Linearizability string     `json:"linearizability"`
+}
+
+// ClientOp is one client operation. Steps are those of the client-call and
+// client-ok events; an operation with no answer has no return step.
+type ClientOp struct {
+	Client     int    `json:"client"`
+	Op         string `json:"op"`     // get(k1), put(k1, "v") or append(k1, "v")
+	Result     string `json:"result"` // a get's value (quoted), "ok", or "" when unknown
+	Unknown    bool   `json:"unknown,omitempty"`
+	Call       int64  `json:"call"`   // ns
+	Return     int64  `json:"return"` // ns; for an unknown one, when the client gave up or the run ended
+	CallStep   uint64 `json:"callStep"`
+	ReturnStep uint64 `json:"returnStep,omitempty"`
 }

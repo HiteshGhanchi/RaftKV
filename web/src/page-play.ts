@@ -1,9 +1,10 @@
 // play.html: open a seed, step through it, watch the cluster, add faults at
 // the cursor and share the run (docs/design/P2-browser.md, M2–M4).
 
-import type { Event, Fault, Mutation, Node, Request, Response, Result, Run, Snapshot } from "./api.js";
+import type { ClientOp, Event, Fault, Mutation, Node, Request, Response, Result, Run, Snapshot } from "./api.js";
 import { type Challenge, fetchJSON, loadProgress, progressOf, saveProgress, validName } from "./challenge.js";
 import { buildExpr, fieldsFor } from "./breakpoints.js";
+import { inFlight, OpsStrip } from "./history.js";
 import { ClusterView } from "./cluster.js";
 import { Engine, EngineReset } from "./engine.js";
 import { tabs } from "./tabs.js";
@@ -70,6 +71,12 @@ const ui = {
   cVerdict: $<HTMLParagraphElement>("c-verdict"),
   cHints: $<HTMLOListElement>("c-hints"),
   reproFile: $<HTMLInputElement>("repro-file"),
+  hPanel: $<HTMLDivElement>("p-history"),
+  hVerdict: $<HTMLParagraphElement>("h-verdict"),
+  hBody: $<HTMLTableSectionElement>("h-body"),
+  hViz: $<HTMLButtonElement>("h-viz"),
+  hStatus: $<HTMLParagraphElement>("h-status"),
+  hFrame: $<HTMLIFrameElement>("h-frame"),
   gForm: $<HTMLFormElement>("goto"),
   gUnit: $<HTMLSelectElement>("g-unit"),
   gValue: $<HTMLInputElement>("g-value"),
@@ -128,6 +135,12 @@ const engine = new Engine(new URL("./worker.js", import.meta.url), {
     // A challenge check is two runs' work; when it is too slow, the run is
     // reopened (the engine restarted) and the panel says so, without using
     // up the one automatic reopen.
+    if (op === "viz" && run !== null) {
+      void open(params, snap?.step ?? 0, `${reason}. The run was reopened at the same step.`).then(() => {
+        ui.hStatus.textContent = "Drawing the history took too long in this browser, so the engine was restarted.";
+      });
+      return;
+    }
     if (op === "diff" && run !== null) {
       void open(params, snap?.step ?? 0, `${reason}. The run was reopened at the same step.`).then(() => {
         ui.dStatus.textContent = "The comparison took too long in this browser, so the engine was restarted.";
@@ -169,6 +182,12 @@ tabs($<HTMLDivElement>("t-nodes").parentElement as HTMLElement, (id) => {
   }
   if (id === "p-share") {
     void loadLink();
+  }
+  if (id === "p-history") {
+    if (snap !== null && historyRows.length > 0) {
+      markHistory(snap); // the cursor may have moved while the tab was hidden
+    }
+    void loadHistory();
   }
 });
 ui.showMessages.addEventListener("change", () => void loadEvents());
@@ -335,6 +354,9 @@ function render(s: Snapshot): void {
   ui.position.textContent = `Step ${s.step.toLocaleString("en")} of ${run.result.steps.toLocaleString("en")}`;
   ui.position.dataset["step"] = String(s.step); // read by the browser tests
   ui.position.dataset["t"] = String(s.t);
+  if (!ui.hPanel.hidden) {
+    markHistory(s);
+  }
   ui.position.classList.toggle("violation", s.state === "violation");
   ui.position.classList.toggle("done", s.state === "done");
   const state = s.state === "violation" ? `violation: ${s.violation ?? ""}` : s.state;
@@ -583,6 +605,9 @@ async function editFaults(req: Request): Promise<void> {
   edits++;
   clearVerdict();
   clearDiff();
+  // Not reloaded yet: a history request sent now would reach the engine
+  // before the edit and describe the old run. It loads once the edit answers.
+  clearHistory(false);
   const gen = runGen;
   try {
     const r = await engine.call(req);
@@ -623,6 +648,7 @@ async function editFaults(req: Request): Promise<void> {
     }
   } finally {
     editing = false;
+    void loadHistory(); // the edited run's (or, if the edit failed, the same run's)
   }
 }
 
@@ -934,6 +960,134 @@ ui.bpContinue.addEventListener("click", async () => {
   }
 });
 
+// ---------------------------------------------------------------- history
+
+// The run's client operations (W9). Loaded when the tab opens, once per run;
+// an open or a fault edit makes a new shadow run and clears it.
+let historyGen = -1; // the runGen and edit the table shows
+let historyRows: { op: ClientOp; tr: HTMLTableRowElement }[] = [];
+const strip = new OpsStrip($<HTMLDivElement>("h-strip"), (op) => jump(op.callStep));
+
+function clearHistory(reload = true): void {
+  historyGen = -1;
+  historyRows = [];
+  ui.hBody.replaceChildren();
+  ui.hVerdict.textContent = "";
+  ui.hStatus.textContent = "";
+  ui.hFrame.hidden = true;
+  ui.hFrame.removeAttribute("srcdoc");
+  ui.hViz.setAttribute("aria-disabled", "false");
+  if (reload && !ui.hPanel.hidden) {
+    void loadHistory();
+  }
+}
+
+function stepButton(stepNo: number, label: string): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "step-link";
+  b.textContent = String(stepNo);
+  b.setAttribute("aria-label", `${label}: go to step ${stepNo}`);
+  b.addEventListener("click", () => jump(stepNo));
+  return b;
+}
+
+async function loadHistory(): Promise<void> {
+  const gen = runGen * 1_000_000 + edits;
+  if (run === null || editing || ui.hPanel.hidden || historyGen === gen) {
+    return;
+  }
+  historyGen = gen;
+  ui.hVerdict.textContent = "Loading the operations…";
+  try {
+    const r = await engine.call({ op: "history" });
+    if (gen !== runGen * 1_000_000 + edits || r === null) {
+      return;
+    }
+    const h = r.history;
+    if (h === undefined) {
+      ui.hVerdict.textContent = r.error ?? "";
+      historyGen = -1;
+      return;
+    }
+    ui.hVerdict.textContent =
+      `${h.total.toLocaleString("en")} operations, ${h.unknown} without an answer; linearizability: ${h.linearizability}.` +
+      (h.total > h.ops.length ? ` Showing the first ${h.ops.length.toLocaleString("en")}, called by t = ${seconds(h.ops[h.ops.length - 1]?.call ?? 0)}.` : "");
+    historyRows = h.ops.map((op) => {
+      const tr = document.createElement("tr");
+      const cell = (text: string) => {
+        const td = document.createElement("td");
+        td.textContent = text;
+        return td;
+      };
+      const called = document.createElement("td");
+      called.append(stepButton(op.callStep, `${op.op}, called`));
+      const answered = document.createElement("td");
+      if (op.returnStep !== undefined) {
+        answered.append(stepButton(op.returnStep, `${op.op}, answered`));
+      } else {
+        answered.textContent = "never";
+      }
+      tr.append(cell(`c${op.client}`), cell(op.op), cell(op.unknown === true ? "unknown" : op.result), called, answered);
+      if (op.unknown === true) {
+        tr.className = "unknown";
+      }
+      return { op, tr };
+    });
+    ui.hBody.replaceChildren(...historyRows.map((x) => x.tr));
+    // A capped list covers only the start of the run: the strip then spans
+    // just that part, rather than looking idle after it.
+    strip.show(h.ops, h.total > h.ops.length ? Math.max(...h.ops.map((o) => o.return)) : run.end);
+    if (snap !== null) {
+      markHistory(snap);
+    }
+  } catch (e) {
+    historyGen = -1;
+    if (!(e instanceof EngineReset)) {
+      ui.hVerdict.textContent = String(e);
+    }
+  }
+}
+
+function markHistory(s: Snapshot): void {
+  strip.at(s.t, s.step);
+  for (const x of historyRows) {
+    x.tr.classList.toggle("now", inFlight(x.op, s.step));
+  }
+}
+
+ui.hViz.addEventListener("click", async () => {
+  if (run === null || opening || editing || ui.hViz.getAttribute("aria-disabled") === "true") {
+    return;
+  }
+  const gen = runGen * 1_000_000 + edits;
+  ui.hViz.setAttribute("aria-disabled", "true");
+  ui.hStatus.textContent = "Checking the history again with Porcupine to draw it…";
+  try {
+    const r = await engine.call({ op: "viz" });
+    if (r === null || gen !== runGen * 1_000_000 + edits) {
+      return;
+    }
+    if (r.viz === undefined) {
+      ui.hStatus.textContent = r.error ?? "";
+      return;
+    }
+    // A sandbox with scripts but no same-origin access: the page's own
+    // script draws it and cannot reach this page or its storage.
+    ui.hFrame.srcdoc = r.viz;
+    ui.hFrame.hidden = false;
+    ui.hStatus.textContent = `Porcupine's view, ${Math.round(r.viz.length / 1024)} KB. Scroll inside it; hover an operation for details.`;
+  } catch (e) {
+    if (!(e instanceof EngineReset)) {
+      ui.hStatus.textContent = String(e);
+    }
+  } finally {
+    if (gen === runGen * 1_000_000 + edits) {
+      ui.hViz.setAttribute("aria-disabled", "false");
+    }
+  }
+});
+
 // ---------------------------------------------------------------- compare
 
 let diffStep = -1;
@@ -1236,6 +1390,7 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
     }
     run = r.run;
     clearDiff();
+    clearHistory();
     void sendBreaks(false);
     snap = null;
     renderOutcome(r.run);
