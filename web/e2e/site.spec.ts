@@ -165,3 +165,79 @@ test("a phone-sized screen has no sideways scrolling", async ({ browser }) => {
     await ctx.close();
   }
 });
+
+test("the debugger goes to a step and a time, and stops at breakpoints", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("play.html#seed=151&mutation=commit-prev-term");
+  await opened(page);
+  await page.locator("#t-debug").click();
+  await page.locator("#g-value").fill("2000");
+  await page.locator("#g-value").press("Enter");
+  await atStep(page, 2000);
+  await page.locator("#g-unit").selectOption("time");
+  await page.locator("#g-value").fill("1.5");
+  await page.locator("#g-value").press("Enter");
+  await expect(page.locator("#position-sub")).toContainText("t = 1.500 s");
+
+  await page.locator("#b-start").click();
+  await atStep(page, 0);
+  await page.locator("#bp-kind").selectOption("violation");
+  await page.locator("#bp-form button[type=submit]").click();
+  await expect(page.locator("#bp-list li")).toHaveCount(1);
+  await page.locator("#bp-continue").click();
+  const end = Number(await page.locator("#outcome").textContent().then((t) => /at step (\d+)/.exec(t ?? "")?.[1]));
+  await atStep(page, end);
+  await expect(page.locator("#bp-status")).toContainText("violation");
+
+  // Go rejects what it cannot parse, and the list keeps only valid ones.
+  await page.locator("details.bp-text summary").click();
+  await page.locator("#bp-expr").fill("leader 2 and nonsense");
+  await page.locator("#bp-expr").press("Enter");
+  await expect(page.locator("#bp-status")).toContainText("Not added");
+  await expect(page.locator("#bp-list li")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test("compare finds where the bug first changes the run", async ({ page }) => {
+  await page.goto("play.html#seed=151&mutation=commit-prev-term");
+  await opened(page);
+  await page.locator("#t-compare").click();
+  await page.locator("#d-run").click();
+  await expect(page.locator("#d-status")).toContainText("first differ at step");
+  const at = Number(/at step (\d+)/.exec((await page.locator("#d-status").textContent()) ?? "")?.[1]);
+  await expect(page.locator("#d-mutated li.diverges")).toHaveCount(1);
+  await expect(page.locator("#d-correct li.diverges")).toHaveCount(1);
+  expect(await page.locator("#d-mutated li.diverges").textContent()).not.toBe(await page.locator("#d-correct li.diverges").textContent());
+  await page.locator("#d-goto").click();
+  await atStep(page, at);
+  // Correct code has nothing to compare with.
+  await page.goto("about:blank");
+  await page.goto("play.html#seed=151");
+  await opened(page);
+  await expect(page.locator("#d-run")).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator("#d-status")).toContainText("correct code");
+});
+
+test("a repro file opens, and a reload keeps its run", async ({ page }) => {
+  const errors = watchErrors(page);
+  const c = await (await page.request.get("challenges/forget-vote.json")).json();
+  const repro = JSON.parse(c.start);
+  repro.options.Schedule = { faults: c.reference };
+  await page.goto("play.html#seed=1");
+  await opened(page);
+  const before = await traceHash(page);
+  await page.locator("#repro-file").setInputFiles({ name: "r.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(repro)) });
+  await expect(page.locator("#outcome")).toContainText("forget-vote");
+  await expect(page.locator("#outcome")).toContainText(`breaks ${c.referenceProperty}`);
+  await expect(page).toHaveURL(/#r1=/);
+  const hash = await traceHash(page);
+  expect(hash).not.toBe(before);
+  await page.reload();
+  await opened(page);
+  expect(await traceHash(page)).toBe(hash);
+  // A file that is not a repro leaves the run alone.
+  await page.locator("#repro-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"not":"a repro"}') });
+  await expect(page.locator("#engine-status")).toContainText("not a repro");
+  expect(await traceHash(page)).toBe(hash);
+  expect(errors).toEqual([]);
+});

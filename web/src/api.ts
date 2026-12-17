@@ -57,6 +57,20 @@ export interface Response {
   repro?: string; // repro: the repro file text
   historyFrom?: number; // a fault edit changed the run from this time on (ns)
   verdict?: Verdict; // check: does the open run solve its challenge?
+  diff?: Diff; // diff: the open run against correct code
+}
+
+export interface Diff {
+  same: boolean;
+  index: number; // events the two runs share
+  step: number; // step of the first differing event in the open run
+  common: Event[]; // the last shared events
+  mutated: Event[]; // the open run from the divergence on
+  correct: Event[]; // correct code from the divergence on
+  mutatedResult: Result;
+  correctResult: Result;
+  mutatedEvents: number;
+  correctEvents: number;
 }
 
 export interface Verdict {

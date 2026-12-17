@@ -242,6 +242,7 @@ func TestBridge_NodeAndEvents(t *testing.T) {
 func TestBridge_GoldenSnapshot(t *testing.T) {
 	b := New()
 	open := b.Handle([]byte(`{"op":"open","seed":"151","mutation":"commit-prev-term"}`))
+	diff := b.Handle([]byte(`{"op":"diff"}`))
 	mid := b.Handle([]byte(`{"op":"goto","step":1500}`))
 	mustOK(t, b, `{"op":"breaks","set":["violation"]}`)
 	end := b.Handle([]byte(`{"op":"continue"}`))
@@ -254,6 +255,7 @@ func TestBridge_GoldenSnapshot(t *testing.T) {
 		"open-151.json":          open,
 		"violation-151.json":     end,
 		"version.json":           version,
+		"diff-151.json":          diff,
 	} {
 		checkGolden(t, "testdata/"+name, got)
 	}

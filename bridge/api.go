@@ -76,6 +76,7 @@ type Response struct {
 	HistoryFrom *int64 `json:"historyFrom,omitempty"`
 	// Verdict answers the check op: does the open run solve its challenge?
 	Verdict *Verdict `json:"verdict,omitempty"`
+	Diff    *Diff    `json:"diff,omitempty"`
 }
 
 // LinkInfo is a share link fragment (without '#').
@@ -259,4 +260,19 @@ type Fault struct {
 	Side  []uint64 `json:"side,omitempty"`
 	Other []uint64 `json:"other,omitempty"`
 	Dur   int64    `json:"dur,omitempty"`
+}
+
+// Diff is the diff op's answer: where the open run (with its mutation) and
+// the same options and fault schedule with correct code first differ.
+type Diff struct {
+	Same          bool    `json:"same"`
+	Index         int     `json:"index"`   // number of events the two runs share
+	Step          uint64  `json:"step"`    // step of the first differing event in the open run
+	Common        []Event `json:"common"`  // the last shared events
+	Mutated       []Event `json:"mutated"` // the open run's first events after the divergence
+	Correct       []Event `json:"correct"` // correct code's first events after it
+	MutatedResult Result  `json:"mutatedResult"`
+	CorrectResult Result  `json:"correctResult"`
+	MutatedEvents int     `json:"mutatedEvents"`
+	CorrectEvents int     `json:"correctEvents"`
 }

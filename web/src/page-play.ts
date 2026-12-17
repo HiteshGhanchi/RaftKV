@@ -1,8 +1,9 @@
 // play.html: open a seed, step through it, watch the cluster, add faults at
 // the cursor and share the run (docs/design/P2-browser.md, M2–M4).
 
-import type { Event, Fault, Mutation, Node, Request, Response, Run, Snapshot } from "./api.js";
+import type { Event, Fault, Mutation, Node, Request, Response, Result, Run, Snapshot } from "./api.js";
 import { type Challenge, fetchJSON, loadProgress, progressOf, saveProgress, validName } from "./challenge.js";
+import { buildExpr, fieldsFor } from "./breakpoints.js";
 import { ClusterView } from "./cluster.js";
 import { Engine, EngineReset } from "./engine.js";
 import { tabs } from "./tabs.js";
@@ -68,6 +69,33 @@ const ui = {
   cHint: $<HTMLButtonElement>("c-hint"),
   cVerdict: $<HTMLParagraphElement>("c-verdict"),
   cHints: $<HTMLOListElement>("c-hints"),
+  reproFile: $<HTMLInputElement>("repro-file"),
+  gForm: $<HTMLFormElement>("goto"),
+  gUnit: $<HTMLSelectElement>("g-unit"),
+  gValue: $<HTMLInputElement>("g-value"),
+  bpForm: $<HTMLFormElement>("bp-form"),
+  bpKind: $<HTMLSelectElement>("bp-kind"),
+  bpNodeL: $<HTMLLabelElement>("bp-node-l"),
+  bpNode: $<HTMLSelectElement>("bp-node"),
+  bpOpL: $<HTMLLabelElement>("bp-op-l"),
+  bpOp: $<HTMLSelectElement>("bp-op"),
+  bpValueL: $<HTMLLabelElement>("bp-value-l"),
+  bpValueName: $<HTMLSpanElement>("bp-value-name"),
+  bpValue: $<HTMLInputElement>("bp-value"),
+  bpTextForm: $<HTMLFormElement>("bp-text-form"),
+  bpExpr: $<HTMLInputElement>("bp-expr"),
+  bpList: $<HTMLOListElement>("bp-list"),
+  bpContinue: $<HTMLButtonElement>("bp-continue"),
+  bpStatus: $<HTMLParagraphElement>("bp-status"),
+  dRun: $<HTMLButtonElement>("d-run"),
+  dStatus: $<HTMLParagraphElement>("d-status"),
+  dResult: $<HTMLDivElement>("d-result"),
+  dGoto: $<HTMLButtonElement>("d-goto"),
+  dCommon: $<HTMLOListElement>("d-common"),
+  dMutated: $<HTMLOListElement>("d-mutated"),
+  dCorrect: $<HTMLOListElement>("d-correct"),
+  dMutatedEnd: $<HTMLParagraphElement>("d-mutated-end"),
+  dCorrectEnd: $<HTMLParagraphElement>("d-correct-end"),
 };
 
 // ---------------------------------------------------------------- state
@@ -80,6 +108,7 @@ interface Params {
   faults: "seed" | "manual";
   link: string; // "r1=…" without the step, or ""
   challenge: string; // a bug-zoo challenge name, or ""
+  repro?: string; // the text of a repro file to open (never in the URL)
 }
 
 let mutations: Mutation[] = []; // from the engine's version; read by readFragment
@@ -99,6 +128,12 @@ const engine = new Engine(new URL("./worker.js", import.meta.url), {
     // A challenge check is two runs' work; when it is too slow, the run is
     // reopened (the engine restarted) and the panel says so, without using
     // up the one automatic reopen.
+    if (op === "diff" && run !== null) {
+      void open(params, snap?.step ?? 0, `${reason}. The run was reopened at the same step.`).then(() => {
+        ui.dStatus.textContent = "The comparison took too long in this browser, so the engine was restarted.";
+      });
+      return;
+    }
     if (op === "check" && run !== null) {
       ui.cVerdict.textContent = "The check took too long in this browser, so the engine was restarted. Your schedule is kept; try Check again, or a shorter schedule.";
       void open(params, snap?.step ?? 0, `${reason}. The run was reopened at the same step.`);
@@ -483,6 +518,7 @@ function renderInject(s: Snapshot): void {
     return;
   }
   fillNodes(s.nodes.length);
+  fillBreakNodes(s.nodes.length);
   const node = Number(ui.fNode.value);
   const from = Number(ui.fFrom.value);
   const to = Number(ui.fTo.value);
@@ -546,6 +582,7 @@ async function editFaults(req: Request): Promise<void> {
   editing = true;
   edits++;
   clearVerdict();
+  clearDiff();
   const gen = runGen;
   try {
     const r = await engine.call(req);
@@ -713,6 +750,317 @@ ui.cCheck.addEventListener("click", async () => {
   }
 });
 
+// ---------------------------------------------------------------- debug
+
+// Go to a step or a time.
+ui.gForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (run === null) {
+    return;
+  }
+  const v = ui.gValue.value.trim();
+  if (ui.gUnit.value === "step") {
+    if (!/^\d{1,9}$/.test(v) || Number(v) > run.result.steps) {
+      setStatus(`A step is a whole number from 0 to ${run.result.steps}.`, true);
+      return;
+    }
+    jump(Number(v));
+    return;
+  }
+  const sec = Number(v);
+  if (!/^\d+(\.\d+)?$/.test(v) || sec * 1e9 > run.end) {
+    setStatus(`A time is a number of seconds from 0 to ${seconds(run.end)}.`, true);
+    return;
+  }
+  stop();
+  if (!opening && !editing) {
+    void apply(engine.call({ op: "gotoTime", t: Math.round(sec * 1e9) }));
+  }
+});
+
+// Breakpoints live on the page and are sent whole after each change and each
+// open (a restarted engine has none).
+let breaks: string[] = [];
+
+function fillBreakNodes(n: number): void {
+  if (ui.bpNode.options.length === n) {
+    return;
+  }
+  ui.bpNode.replaceChildren(
+    ...Array.from({ length: n }, (_, i) => {
+      const o = document.createElement("option");
+      o.value = o.textContent = String(i + 1);
+      return o;
+    }),
+  );
+}
+
+function showBreakFields(): void {
+  const need = fieldsFor(ui.bpKind.value);
+  ui.bpNodeL.hidden = !need.node;
+  ui.bpOpL.hidden = !need.op;
+  ui.bpValueL.hidden = need.value === "";
+  ui.bpValueName.textContent = need.value;
+  ui.bpValue.required = need.value !== "";
+  if (ui.bpKind.value === "kind") {
+    ui.bpValue.setAttribute("list", "bp-kinds");
+  } else {
+    ui.bpValue.removeAttribute("list");
+  }
+}
+ui.bpKind.addEventListener("change", showBreakFields);
+showBreakFields();
+
+let breaksSent = 0; // only the newest answer describes what the engine holds
+
+async function sendBreaks(report: boolean): Promise<void> {
+  if (breaks.length === 0 && !report) {
+    return;
+  }
+  const seq = ++breaksSent;
+  try {
+    const r = await engine.call({ op: "breaks", set: breaks });
+    if (seq !== breaksSent || r === null) {
+      return;
+    }
+    if (r.error !== undefined) {
+      ui.bpStatus.textContent = r.error;
+      return;
+    }
+    const errs = r.errors ?? [];
+    if (errs.length > 0) {
+      // Go is the judge of the language: drop what it rejects.
+      breaks = r.breaks ?? [];
+      renderBreaks();
+      ui.bpStatus.textContent = `Not added: ${errs.join("; ")}`;
+    } else if (report) {
+      ui.bpStatus.textContent = breaks.length === 0 ? "No breakpoints." : `${breaks.length} breakpoint${breaks.length === 1 ? "" : "s"} set.`;
+    }
+  } catch (e) {
+    if (!(e instanceof EngineReset)) {
+      ui.bpStatus.textContent = String(e);
+    }
+  }
+}
+
+function renderBreaks(): void {
+  ui.bpList.replaceChildren(
+    ...breaks.map((b, i) => {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.textContent = b;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "Remove";
+      del.setAttribute("aria-label", `Remove breakpoint ${b}`);
+      del.addEventListener("click", () => {
+        breaks = breaks.filter((_, j) => j !== i);
+        renderBreaks();
+        void sendBreaks(true);
+        (ui.bpList.querySelector("button") ?? ui.bpKind).focus();
+      });
+      li.append(span, del);
+      return li;
+    }),
+  );
+  ui.bpContinue.setAttribute("aria-disabled", String(breaks.length === 0));
+}
+renderBreaks();
+
+function addBreak(expr: string): void {
+  if (breaks.includes(expr)) {
+    ui.bpStatus.textContent = `Already set: ${expr}`;
+    return;
+  }
+  if (breaks.length >= 20) {
+    ui.bpStatus.textContent = "At most 20 breakpoints.";
+    return;
+  }
+  breaks = [...breaks, expr];
+  renderBreaks();
+  void sendBreaks(true);
+}
+
+ui.bpForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const r = buildExpr({ kind: ui.bpKind.value, node: ui.bpNode.value, op: ui.bpOp.value, value: ui.bpValue.value });
+  if ("error" in r) {
+    ui.bpStatus.textContent = r.error;
+    return;
+  }
+  addBreak(r.expr);
+});
+ui.bpTextForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = ui.bpExpr.value.trim().replace(/\s+/g, " ");
+  if (v === "" || v.length > 200) {
+    ui.bpStatus.textContent = "Type an expression of at most 200 characters.";
+    return;
+  }
+  addBreak(v);
+  ui.bpExpr.value = "";
+});
+
+ui.bpContinue.addEventListener("click", async () => {
+  if (run === null || opening || editing || breaks.length === 0) {
+    if (breaks.length === 0) {
+      ui.bpStatus.textContent = "Add a breakpoint first.";
+    }
+    return;
+  }
+  stop();
+  const gen = runGen;
+  ui.bpStatus.textContent = "Running to the next breakpoint…";
+  try {
+    const r = await engine.call({ op: "continue" });
+    if (r === null || gen !== runGen) {
+      return;
+    }
+    if (r.error !== undefined) {
+      ui.bpStatus.textContent = r.error;
+      return;
+    }
+    if (r.snapshot !== undefined) {
+      render(r.snapshot);
+      ui.bpStatus.textContent =
+        r.hit !== undefined && r.hit !== ""
+          ? `Stopped at step ${r.snapshot.step} (t = ${seconds(r.snapshot.t)}): ${r.hit}.`
+          : `No breakpoint held; the run ended at step ${r.snapshot.step}.`;
+    }
+  } catch (e) {
+    if (!(e instanceof EngineReset)) {
+      ui.bpStatus.textContent = String(e);
+    }
+  }
+});
+
+// ---------------------------------------------------------------- compare
+
+let diffStep = -1;
+let diffing = false;
+
+// aria-disabled, not disabled: a button that disables itself while it has
+// focus would drop keyboard focus to the page.
+function setDiffButton(): void {
+  const off = diffing || run === null || run.mutations === "none";
+  ui.dRun.setAttribute("aria-disabled", String(off));
+}
+
+function clearDiff(): void {
+  ui.dResult.hidden = true;
+  ui.dStatus.textContent = "";
+  diffStep = -1;
+  const none = run === null || run.mutations === "none";
+  setDiffButton();
+  if (none && run !== null) {
+    ui.dStatus.textContent = "This run uses correct code; open it with a mutation to compare.";
+  }
+}
+
+function eventItems(es: Event[], mark: boolean): HTMLLIElement[] {
+  return es.map((e, i) => {
+    const li = document.createElement("li");
+    li.textContent = `#${e.step} ${eventLine(e)}`;
+    if (mark && i === 0) {
+      li.className = "diverges";
+    }
+    return li;
+  });
+}
+
+function endLine(r: Result, events: number): string {
+  const what = r.property === "" ? `passes every check (linearizability: ${r.linearizability})` : `breaks ${r.property}${r.violationStep !== undefined ? ` at step ${r.violationStep}` : ""}`;
+  return `${events.toLocaleString("en")} events in all; the run ${what}.`;
+}
+
+ui.dRun.addEventListener("click", async () => {
+  if (run === null || opening || editing || diffing || ui.dRun.getAttribute("aria-disabled") === "true") {
+    return;
+  }
+  stop();
+  const gen = runGen;
+  const edit = edits;
+  diffing = true;
+  setDiffButton();
+  ui.dResult.hidden = true;
+  ui.dStatus.textContent = "Running both versions and comparing them event by event…";
+  try {
+    const r = await engine.call({ op: "diff" });
+    if (r === null || gen !== runGen || edit !== edits) {
+      return;
+    }
+    const d = r.diff;
+    if (d === undefined) {
+      ui.dStatus.textContent = r.error ?? "";
+      return;
+    }
+    if (d.same) {
+      ui.dStatus.textContent = `The two runs are identical (${d.mutatedEvents.toLocaleString("en")} events): with these faults the bug never changes what happens.`;
+      return;
+    }
+    if (d.mutated.length === 0) {
+      // The bug's run is a prefix of the correct one (not seen in practice:
+      // a violation is itself an event).
+      const last = d.common[d.common.length - 1]?.step ?? 0;
+      diffStep = last;
+      ui.dStatus.textContent = `This run ends after ${d.index.toLocaleString("en")} events, all shared with correct code, which goes on.`;
+      ui.dGoto.textContent = `Go to step ${last}`;
+      ui.dCommon.replaceChildren(...eventItems(d.common, false));
+      ui.dMutated.replaceChildren();
+      ui.dCorrect.replaceChildren(...eventItems(d.correct, true));
+      ui.dMutatedEnd.textContent = endLine(d.mutatedResult, d.mutatedEvents);
+      ui.dCorrectEnd.textContent = endLine(d.correctResult, d.correctEvents);
+      ui.dResult.hidden = false;
+      return;
+    }
+    diffStep = d.step;
+    ui.dStatus.textContent = `The runs share their first ${d.index.toLocaleString("en")} events and first differ at step ${d.step} (t = ${seconds(d.mutated[0]?.t ?? 0)}).`;
+    ui.dGoto.textContent = `Go to step ${d.step}`;
+    ui.dCommon.replaceChildren(...eventItems(d.common, false));
+    ui.dMutated.replaceChildren(...eventItems(d.mutated, true));
+    ui.dCorrect.replaceChildren(...eventItems(d.correct, true));
+    ui.dMutatedEnd.textContent = endLine(d.mutatedResult, d.mutatedEvents);
+    ui.dCorrectEnd.textContent = endLine(d.correctResult, d.correctEvents);
+    ui.dResult.hidden = false;
+  } catch (e) {
+    if (!(e instanceof EngineReset)) {
+      ui.dStatus.textContent = String(e);
+    }
+  } finally {
+    diffing = false;
+    setDiffButton();
+  }
+});
+ui.dGoto.addEventListener("click", () => {
+  if (diffStep >= 0) {
+    jump(diffStep);
+  }
+});
+
+// ---------------------------------------------------------------- repro file
+
+// The file is read here and parsed and checked in Go (bridge Validate).
+const MAX_REPRO_BYTES = 1 << 20;
+ui.reproFile.addEventListener("change", async () => {
+  const f = ui.reproFile.files?.[0];
+  ui.reproFile.value = ""; // the same file can be opened again
+  if (f === undefined) {
+    return;
+  }
+  if (f.size > MAX_REPRO_BYTES) {
+    setStatus(`${f.name} is larger than 1 MB; a repro file is a few kilobytes.`, true);
+    return;
+  }
+  let text: string;
+  try {
+    text = await f.text();
+  } catch (e) {
+    setStatus(`Could not read ${f.name}: ${String(e)}`, true);
+    return;
+  }
+  void open({ seed: "1", mutation: "", faults: "seed", link: "", challenge: "", repro: text });
+});
+
 // ---------------------------------------------------------------- share
 
 function shareURL(fragment: string): string {
@@ -842,12 +1190,14 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
   ui.sCli.value = "";
   ui.sStatus.textContent = "";
   enable(ui.play, false);
-  setStatus(note !== "" ? note : `Opening seed ${p.seed}…`, note !== "");
+  setStatus(note !== "" ? note : p.repro !== undefined ? "Opening the repro file…" : `Opening seed ${p.seed}…`, note !== "");
   try {
     await engine.ready();
     const ch = p.challenge !== "" ? await loadChallenge(p.challenge) : null;
     const req: Request =
-      p.link !== ""
+      p.repro !== undefined
+        ? { op: "open", repro: p.repro }
+        : p.link !== ""
         ? { op: "open", link: p.link }
         : ch !== null
           ? { op: "open", repro: ch.start }
@@ -857,19 +1207,36 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
       throw new Error("open: no run in the response");
     }
     const ms = engine.lastMs;
-    if (!sameParams(p, params)) {
+    if (p.repro !== undefined || !sameParams(p, params)) {
       reopened = false; // a new run gets its own automatic reopen
     }
     params =
-      p.link !== "" || ch !== null
-        ? { ...p, seed: r.run.seed, mutation: r.run.mutations === "none" ? "" : r.run.mutations, faults: r.run.manual ? "manual" : "seed" }
+      p.link !== "" || ch !== null || p.repro !== undefined
+        ? { seed: r.run.seed, mutation: r.run.mutations === "none" ? "" : r.run.mutations, faults: r.run.manual ? "manual" : "seed", link: p.link, challenge: p.challenge }
         : p;
+    let linked = true;
+    if (p.repro !== undefined) {
+      // A repro file is not in the URL: its share link is, so a reload or a
+      // reopen after a watchdog reset gets the same run. The run is already
+      // open, so a failed link only keeps the file's text for reopening.
+      try {
+        const l = await engine.must({ op: "link" });
+        params = { ...params, link: (l.link?.fragment ?? "").replace(/&step=\d+$/, "") };
+      } catch {
+        params = { ...params, repro: p.repro };
+        linked = false;
+      }
+    }
     showChallenge(ch);
     ui.seed.value = params.seed;
     ui.mutation.value = knownMutation(params.mutation);
     ui.mode.value = r.run.manual ? "manual" : "seed";
-    writeFragment(p);
+    if (linked) {
+      writeFragment(params);
+    }
     run = r.run;
+    clearDiff();
+    void sendBreaks(false);
     snap = null;
     renderOutcome(r.run);
     timeline.setRun(r.run);
@@ -887,8 +1254,15 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
     ui.controls.hidden = false;
   } catch (e) {
     if (!(e instanceof EngineReset)) {
-      setStatus(String(e instanceof Error ? e.message : e), true);
+      const msg = String(e instanceof Error ? e.message : e);
+      setStatus(p.repro !== undefined ? `That file is not a repro this engine can open (${msg}); the run on screen is unchanged.` : msg, true);
       ui.seed.value = params.seed; // the form shows the run on screen again
+      if (ui.dStatus.textContent?.startsWith("Running") === true) {
+        clearDiff(); // an answer for the old run was dropped
+      }
+      if (ui.bpStatus.textContent?.startsWith("Running") === true) {
+        ui.bpStatus.textContent = "";
+      }
       ui.mutation.value = params.mutation;
       ui.mode.value = params.faults;
     }

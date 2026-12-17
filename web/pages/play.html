@@ -10,6 +10,7 @@
 <option value="manual">none, I add them (Manual)</option>
 </select></label>
 <button type="submit">Open run</button>
+<label class="file">Or a repro file <input type="file" id="repro-file" accept=".json,application/json"></label>
 </form>
 <p id="rule" class="note"></p>
 <p id="engine-status" role="status">Loading the engine…</p>
@@ -84,6 +85,8 @@ faults stop. Click or drag the trace to move there.</p>
 <button type="button" role="tab" id="t-nodes" aria-controls="p-nodes" aria-selected="true">Nodes</button>
 <button type="button" role="tab" id="t-events" aria-controls="p-events" aria-selected="false">Events</button>
 <button type="button" role="tab" id="t-faults" aria-controls="p-faults" aria-selected="false">Faults</button>
+<button type="button" role="tab" id="t-debug" aria-controls="p-debug" aria-selected="false">Debug</button>
+<button type="button" role="tab" id="t-compare" aria-controls="p-compare" aria-selected="false">Compare</button>
 <button type="button" role="tab" id="t-share" aria-controls="p-share" aria-selected="false">Share</button>
 </div>
 
@@ -111,6 +114,61 @@ faults stop. Click or drag the trace to move there.</p>
 <div id="p-faults" role="tabpanel" aria-labelledby="t-faults" tabindex="0" hidden>
 <p id="plan-note" class="note">The run's whole fault schedule. Faults in effect at the cursor can be ended now; any fault can be removed.</p>
 <ol id="faults" class="plan"></ol>
+</div>
+
+<div id="p-debug" role="tabpanel" aria-labelledby="t-debug" tabindex="0" hidden>
+<form id="goto" class="row-form">
+<label>Go to <select id="g-unit"><option value="step">step</option><option value="time">time in seconds</option></select></label>
+<input id="g-value" inputmode="decimal" autocomplete="off" size="9" aria-label="Step number or time in seconds" required>
+<button type="submit">Go</button>
+</form>
+<h3 id="bp-title">Breakpoints</h3>
+<p class="note">Continue runs forward to the first step where any of these holds. A condition that stays true, such as "node 2 is leader", stops at every step while it holds.</p>
+<form id="bp-form" class="row-form" aria-labelledby="bp-title">
+<label>Stop when <select id="bp-kind">
+<option value="violation">a safety property fails</option>
+<option value="elected">a node becomes leader</option>
+<option value="leader">node … is leader</option>
+<option value="down">node … is down</option>
+<option value="up">node … is up</option>
+<option value="term">some node's term …</option>
+<option value="commit">node …'s commit index …</option>
+<option value="applied">node …'s applied index …</option>
+<option value="kind">an event of kind …</option>
+<option value="time">the time …</option>
+<option value="step">the step …</option>
+</select></label>
+<label id="bp-node-l" hidden>Node <select id="bp-node"></select></label>
+<label id="bp-op-l" hidden>is <select id="bp-op"><option>&gt;</option><option>&gt;=</option><option>==</option><option>&lt;=</option><option>&lt;</option></select></label>
+<label id="bp-value-l" hidden><span id="bp-value-name">Value</span> <input id="bp-value" autocomplete="off" size="9" list="bp-kinds"></label>
+<datalist id="bp-kinds"><option value="crash"><option value="restart"><option value="partition"><option value="heal"><option value="pause"><option value="slow"><option value="block"><option value="role"><option value="client-request"><option value="client-reply"><option value="apply"></datalist>
+<button type="submit">Add</button>
+</form>
+<details class="bp-text"><summary>Type an expression instead</summary>
+<form id="bp-text-form" class="row-form">
+<label>Expression <input id="bp-expr" autocomplete="off" size="28" placeholder="leader 2 and term > 3"></label>
+<button type="submit">Add</button>
+</form>
+<p class="note">Forms: violation, elected, leader N, down N, up N, term OP K, commit N OP K, applied N OP K, kind NAME, time OP 1.5s, step OP K; OP is one of &gt; &gt;= &lt; &lt;= ==; join conditions with "and". The same language as <code>raftlab-debug</code>'s <code>break</code>.</p>
+</details>
+<ol id="bp-list" class="plan" aria-label="Breakpoints"></ol>
+<p><button type="button" id="bp-continue">Continue to the next breakpoint</button></p>
+<p id="bp-status" class="note" role="status"></p>
+</div>
+
+<div id="p-compare" role="tabpanel" aria-labelledby="t-compare" tabindex="0" hidden>
+<p class="note">Runs the same seed and fault schedule with correct code, and finds the first event where the two runs differ: the first thing the missing rule changed.</p>
+<p><button type="button" id="d-run">Compare with correct code</button></p>
+<p id="d-status" role="status"></p>
+<div id="d-result" hidden>
+<p><button type="button" id="d-goto">Go to that step</button></p>
+<h3>The last events both runs share</h3>
+<ol id="d-common" class="events"></ol>
+<div class="diff-cols">
+<section aria-labelledby="d-mutated-title"><h3 id="d-mutated-title">This run, with the bug</h3><ol id="d-mutated" class="events"></ol><p id="d-mutated-end" class="note"></p></section>
+<section aria-labelledby="d-correct-title"><h3 id="d-correct-title">Correct code</h3><ol id="d-correct" class="events"></ol><p id="d-correct-end" class="note"></p></section>
+</div>
+</div>
 </div>
 
 <div id="p-share" role="tabpanel" aria-labelledby="t-share" tabindex="0" hidden>

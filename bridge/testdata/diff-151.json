@@ -1,0 +1,220 @@
+{
+  "api": 1,
+  "diff": {
+    "common": [
+      {
+        "detail": "blocked: MsgVote t2 i10 n0 c0 rfalse",
+        "kind": "drop",
+        "node": 3,
+        "peer": 2,
+        "step": 701,
+        "t": 724255529
+      },
+      {
+        "attrs": {
+          "commit": 9,
+          "last": 10,
+          "lead": 0,
+          "term": 2,
+          "vote": 3
+        },
+        "detail": "Candidate",
+        "kind": "role",
+        "node": 3,
+        "step": 701,
+        "t": 724255529
+      },
+      {
+        "attrs": {
+          "msg": 217
+        },
+        "detail": "MsgAppResp t2 i9 n0 c0 rfalse",
+        "kind": "deliver",
+        "node": 1,
+        "peer": 2,
+        "step": 702,
+        "t": 724347044
+      },
+      {
+        "attrs": {
+          "delay": 14008958,
+          "msg": 225
+        },
+        "detail": "MsgApp t2 i9 n1 c9 rfalse",
+        "kind": "send",
+        "node": 1,
+        "peer": 2,
+        "step": 702,
+        "t": 724347044
+      },
+      {
+        "attrs": {
+          "client": 0
+        },
+        "detail": "put(k1, \"1.3;\")",
+        "kind": "client-request",
+        "node": 3,
+        "step": 703,
+        "t": 725581140
+      },
+      {
+        "attrs": {
+          "msg": 222
+        },
+        "detail": "MsgAppResp t2 i10 n0 c0 rfalse",
+        "kind": "deliver",
+        "node": 1,
+        "peer": 2,
+        "step": 704,
+        "t": 726248589
+      }
+    ],
+    "correct": [
+      {
+        "attrs": {
+          "delay": 6221609,
+          "msg": 226
+        },
+        "detail": "MsgApp t2 i10 n1 c9 rfalse",
+        "kind": "send",
+        "node": 1,
+        "peer": 2,
+        "step": 704,
+        "t": 726248589
+      },
+      {
+        "attrs": {
+          "client": 0
+        },
+        "kind": "client-reply",
+        "node": 3,
+        "step": 705,
+        "t": 729581140
+      },
+      {
+        "kind": "tick",
+        "node": 1,
+        "step": 706,
+        "t": 730869595
+      },
+      {
+        "attrs": {
+          "delay": 3368138,
+          "msg": 227
+        },
+        "detail": "MsgHeartbeat t2 i0 n0 c9 rfalse",
+        "kind": "send",
+        "node": 1,
+        "peer": 2,
+        "step": 706,
+        "t": 730869595
+      },
+      {
+        "detail": "blocked: MsgHeartbeat t2 i0 n0 c0 rfalse",
+        "kind": "drop",
+        "node": 1,
+        "peer": 3,
+        "step": 706,
+        "t": 730869595
+      },
+      {
+        "attrs": {
+          "msg": 219
+        },
+        "detail": "MsgApp t2 i8 n1 c9 rfalse",
+        "kind": "deliver",
+        "node": 2,
+        "peer": 1,
+        "step": 707,
+        "t": 731881276
+      }
+    ],
+    "correctEvents": 8985,
+    "correctResult": {
+      "completed": 68,
+      "faults": 28,
+      "leaders": 4,
+      "linearizability": "linearizable",
+      "ops": 68,
+      "property": "",
+      "steps": 5801,
+      "traceHash": "5349210911261860103"
+    },
+    "index": 1095,
+    "mutated": [
+      {
+        "attrs": {
+          "delay": 6221609,
+          "msg": 226
+        },
+        "detail": "MsgApp t2 i10 n1 c10 rfalse",
+        "kind": "send",
+        "node": 1,
+        "peer": 2,
+        "step": 704,
+        "t": 726248589
+      },
+      {
+        "attrs": {
+          "index": 10,
+          "term": 1
+        },
+        "kind": "apply",
+        "node": 1,
+        "step": 704,
+        "t": 726248589
+      },
+      {
+        "attrs": {
+          "client": 0
+        },
+        "kind": "client-reply",
+        "node": 3,
+        "step": 705,
+        "t": 729581140
+      },
+      {
+        "kind": "tick",
+        "node": 1,
+        "step": 706,
+        "t": 730869595
+      },
+      {
+        "attrs": {
+          "delay": 3368138,
+          "msg": 227
+        },
+        "detail": "MsgHeartbeat t2 i0 n0 c10 rfalse",
+        "kind": "send",
+        "node": 1,
+        "peer": 2,
+        "step": 706,
+        "t": 730869595
+      },
+      {
+        "detail": "blocked: MsgHeartbeat t2 i0 n0 c0 rfalse",
+        "kind": "drop",
+        "node": 1,
+        "peer": 3,
+        "step": 706,
+        "t": 730869595
+      }
+    ],
+    "mutatedEvents": 4769,
+    "mutatedResult": {
+      "completed": 21,
+      "faults": 28,
+      "leaders": 6,
+      "linearizability": "not checked (run stopped at violation)",
+      "ops": 25,
+      "property": "LeaderCompleteness",
+      "steps": 3391,
+      "traceHash": "5197525005926346324",
+      "violation": "LeaderCompleteness: new leader 2 (term 14) lacks applied entry 29 (term 2)",
+      "violationAt": 4006205604,
+      "violationStep": 3391
+    },
+    "same": false,
+    "step": 704
+  }
+}

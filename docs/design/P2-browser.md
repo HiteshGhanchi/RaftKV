@@ -242,6 +242,7 @@ about 104 days, and a run lasts 6 s. Seeds, trace hashes and the engine id are *
 | `viz` | none | Porcupine HTML (string) | one verbose check |
 | `link` / `repro` | none | `{fragment, chars}` / repro JSON for download | none |
 | `check` | none: judges the open run (built in M5 this way, so the page sends no schedule) | `verdict: {mutated, correct, solved, why}` | 2 runs |
+| `diff` | none: the open run against correct code on the same fault schedule (added in M7; `debug.Diff`, as `raftlab-debug -diff`) | `diff: {same, index, step, common, mutated, correct, mutatedResult, correctResult, mutatedEvents, correctEvents}` | 2 runs, holding both runs' events in memory at once (the largest repro Validate allows, 7 nodes and 60 s, gave about 800k events and took 1.16 s natively in the M7 review; a slow browser can hit the 15 s watchdog there, and the page then says so) |
 | `parity` | `{start, count, repros:["<repro file text>", …]}` (at most 10,000 runs) | one line per run: `seed hash steps property verdict` | n runs |
 
 Snapshot (abbreviated):

@@ -139,6 +139,8 @@ func (b *Bridge) Do(r Request) (resp Response) {
 		return b.repro()
 	case "check":
 		return b.check(r)
+	case "diff":
+		return b.diff()
 	default:
 		return Response{Error: fmt.Sprintf("unknown op %q", r.Op)}
 	}
@@ -581,4 +583,35 @@ func Parity(r Request) ([]string, error) {
 		out = append(out, line(fmt.Sprintf("repro:%d", i), harness.Run(o)))
 	}
 	return out, nil
+}
+
+// DiffContext is how many events the diff op shows on each side of the
+// first difference.
+const DiffContext = 6
+
+// diff compares the open run with the same options and fault schedule run
+// with correct code (debug.Diff, as in raftlab-debug -diff).
+func (b *Bridge) diff() Response {
+	o := b.s.Options()
+	if o.Mutations == 0 {
+		return Response{Error: "diff: this run has no mutation to compare with correct code"}
+	}
+	o.Schedule = b.plan.Clone()
+	o.Sink, o.TraceLog = nil, false
+	c := o
+	c.Mutations = 0
+	d := debug.Diff(o, c, DiffContext)
+	conv := func(es []sim.Event) []Event {
+		out := make([]Event, 0, len(es))
+		for _, e := range es {
+			out = append(out, event(e))
+		}
+		return out
+	}
+	return Response{Diff: &Diff{
+		Same: d.Same, Index: d.Index, Step: d.FirstStep,
+		Common: conv(d.Common), Mutated: conv(d.A), Correct: conv(d.B),
+		MutatedResult: result(d.ResA), CorrectResult: result(d.ResB),
+		MutatedEvents: d.LenA, CorrectEvents: d.LenB,
+	}}
 }
