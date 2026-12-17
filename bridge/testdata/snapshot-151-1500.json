@@ -1,0 +1,226 @@
+{
+  "api": 1,
+  "snapshot": {
+    "faults": {
+      "injected": 9,
+      "schedule": [
+        {
+          "at": 126720706,
+          "dur": 365852151,
+          "kind": "crash",
+          "node": 2
+        },
+        {
+          "at": 231295440,
+          "dur": 363065703,
+          "kind": "crash",
+          "node": 3
+        },
+        {
+          "at": 332350179,
+          "dur": 108880045,
+          "kind": "pause",
+          "node": 1
+        },
+        {
+          "at": 408874693,
+          "dur": 494281448,
+          "kind": "partition",
+          "other": [
+            1
+          ],
+          "side": [
+            3,
+            2
+          ]
+        },
+        {
+          "at": 564154231,
+          "dur": 177668773,
+          "kind": "partition",
+          "other": [
+            3
+          ],
+          "side": [
+            2,
+            1
+          ]
+        },
+        {
+          "at": 734402138,
+          "kind": "none"
+        },
+        {
+          "at": 897675148,
+          "dur": 541419965,
+          "kind": "slow"
+        },
+        {
+          "at": 1086884014,
+          "dur": 450949854,
+          "kind": "slow"
+        },
+        {
+          "at": 1176424036,
+          "dur": 305777966,
+          "kind": "pause",
+          "node": 1
+        },
+        {
+          "at": 1364131521,
+          "dur": 662124696,
+          "kind": "crash",
+          "node": 1
+        }
+      ]
+    },
+    "inflight": [
+      {
+        "arrive": 1505263340,
+        "desc": "MsgHeartbeatResp t2 i0 n0 c0 rfalse",
+        "from": 3,
+        "id": 547,
+        "sent": 1282117898,
+        "to": 1
+      },
+      {
+        "arrive": 1444675879,
+        "desc": "MsgAppResp t2 i26 n0 c0 rfalse",
+        "from": 3,
+        "id": 553,
+        "sent": 1314625621,
+        "to": 1
+      }
+    ],
+    "last": [
+      {
+        "kind": "tick",
+        "node": 2,
+        "step": 1500,
+        "t": 1438330638
+      }
+    ],
+    "nodes": [
+      {
+        "applied": 0,
+        "commit": 0,
+        "id": 1,
+        "last": 0,
+        "lead": 0,
+        "logLen": 0,
+        "logTail": [],
+        "pausedUntil": 1482202002,
+        "role": "",
+        "snap": 0,
+        "term": 0,
+        "up": false,
+        "vote": 0
+      },
+      {
+        "applied": 25,
+        "commit": 25,
+        "id": 2,
+        "last": 28,
+        "lead": 1,
+        "logLen": 8,
+        "logTail": [
+          {
+            "i": 21,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 22,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 23,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 24,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 25,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 26,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 27,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 28,
+            "size": 11,
+            "t": 2
+          }
+        ],
+        "pausedUntil": 0,
+        "role": "Follower",
+        "snap": 20,
+        "term": 2,
+        "up": true,
+        "vote": 1
+      },
+      {
+        "applied": 25,
+        "commit": 25,
+        "id": 3,
+        "last": 26,
+        "lead": 1,
+        "logLen": 6,
+        "logTail": [
+          {
+            "i": 21,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 22,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 23,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 24,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 25,
+            "size": 11,
+            "t": 2
+          },
+          {
+            "i": 26,
+            "size": 11,
+            "t": 2
+          }
+        ],
+        "pausedUntil": 0,
+        "role": "Follower",
+        "snap": 20,
+        "term": 2,
+        "up": true,
+        "vote": 3
+      }
+    ],
+    "state": "running",
+    "step": 1500,
+    "t": 1438330638
+  }
+}

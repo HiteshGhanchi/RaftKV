@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"raftlab/harness"
 	"raftlab/mutation"
@@ -42,6 +43,44 @@ func TestDebug_BackMatchesFreshRun(t *testing.T) {
 		if len(s.Events()) != len(fresh.Events()) {
 			t.Fatalf("seed %d: %d events after back, fresh run has %d", seed, len(s.Events()), len(fresh.Events()))
 		}
+	}
+}
+
+// RunUntil runs exactly the events at or before t: the clock never passes t,
+// the next event is after t, and the same step is reached by stepping one at
+// a time.
+func TestDebug_RunUntilStopsAtTime(t *testing.T) {
+	s := Open(harness.DefaultOptions(2))
+	for _, ms := range []int64{0, 1, 40, 41, 1500} {
+		at := time.Duration(ms) * time.Millisecond
+		s.RunUntil(at)
+		if s.Now() > at {
+			t.Fatalf("until %v: clock at %v", at, s.Now())
+		}
+		if next, ok := s.Sim().NextAt(); ok && next <= at {
+			t.Fatalf("until %v: event at %v not run", at, next)
+		}
+		ref := Open(harness.DefaultOptions(2))
+		for {
+			next, ok := ref.Sim().NextAt()
+			if !ok || next > at {
+				break
+			}
+			ref.Forward(1)
+		}
+		if ref.Step() != s.Step() {
+			t.Fatalf("until %v: step %d, stepping one by one gives %d", at, s.Step(), ref.Step())
+		}
+	}
+}
+
+// RunUntil to the end of the run marks it done, at the same step as a full run.
+func TestDebug_RunUntilEndIsDone(t *testing.T) {
+	o := harness.DefaultOptions(1)
+	s := Open(o)
+	s.RunUntil(o.Duration + o.Settle)
+	if !s.Done() || s.Step() != harness.Run(o).Steps {
+		t.Fatalf("done %v at step %d, want done at step %d", s.Done(), s.Step(), harness.Run(o).Steps)
 	}
 }
 

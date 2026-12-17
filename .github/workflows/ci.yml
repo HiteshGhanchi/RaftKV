@@ -28,3 +28,36 @@ jobs:
         run: |
           go build -o bin/ ./cmd/...
           ./bin/raftlab-mutants -sample 10 -k 300 -k2 0 -unit-timeout 20s -harness-timeout 60s -baseline results/mutants.json
+
+  wasm:
+    # The browser build must give exactly the same runs as the native build
+    # (docs/design/P2-browser.md). Both are built from this commit.
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go-version: ["1.22", "stable"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Vet the browser build
+        run: GOOS=js GOARCH=wasm go vet ./bridge ./cmd/raftlab-wasm
+      - name: Build (fails above 1.2 MB gzipped)
+        run: |
+          mkdir -p bin/wasm
+          f="$(go env GOROOT)/lib/wasm/wasm_exec.js"; [ -f "$f" ] || f="$(go env GOROOT)/misc/wasm/wasm_exec.js"
+          cp "$f" bin/wasm/
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags "-X raftlab/bridge.Engine=${GITHUB_SHA::7}" -o bin/wasm/raftlab.wasm ./cmd/raftlab-wasm
+          gz=$(gzip -9 -c bin/wasm/raftlab.wasm | wc -c)
+          echo "raftlab.wasm: $(stat -c %s bin/wasm/raftlab.wasm) bytes, $gz gzip -9"
+          test "$gz" -le 1200000
+      - name: Native and wasm runs are identical (200 seeds plus the corpus)
+        run: |
+          go run ./cmd/raftlab-wasm -parity -seeds 200 -corpus harness/testdata/schedules > native.txt
+          node web/test/parity.mjs bin/wasm/wasm_exec.js bin/wasm/raftlab.wasm 1 200 harness/testdata/schedules > wasm.txt
+          diff native.txt wasm.txt
+          echo "$(wc -l < native.txt) runs identical"

@@ -107,6 +107,28 @@ func (s *Session) RunTo(p Pred, limit uint64) bool {
 	return false
 }
 
+// RunUntil runs every event scheduled at or before virtual time t, and none
+// after it, so the clock never passes t. It returns how many events ran. The
+// browser uses it to animate a run in virtual time.
+func (s *Session) RunUntil(t time.Duration) uint64 {
+	var k uint64
+	for !s.done {
+		at, ok := s.sim.NextAt()
+		if !ok || at > s.sim.End() {
+			s.stepOnce() // nothing left in the run: runs nothing, marks it done
+			break
+		}
+		if at > t {
+			break
+		}
+		if !s.stepOnce() {
+			break
+		}
+		k++
+	}
+	return k
+}
+
 // Goto moves to exactly step k (or the last step, if the run ends sooner),
 // re-executing from the start when k is behind the current step.
 func (s *Session) Goto(k uint64) {

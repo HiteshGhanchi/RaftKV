@@ -325,6 +325,10 @@ func (s *Sim) Violation() string { return s.c.res.Violation }
 // TraceHash summarises the execution so far.
 func (s *Sim) TraceHash() uint64 { return s.c.w.TraceHash() }
 
+// NextAt returns the time of the next scheduled event, if any. It makes no
+// random draws and changes nothing a run can observe.
+func (s *Sim) NextAt() (time.Duration, bool) { return s.c.w.NextAt() }
+
 // Schedule returns the faults injected so far.
 func (s *Sim) Schedule() []Fault { return s.c.sched.Faults }
 

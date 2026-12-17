@@ -1,0 +1,191 @@
+package bridge
+
+// API is the protocol version. It changes only when a request or response
+// shape changes in a way old pages cannot read.
+const API = 1
+
+// Engine identifies the build (a git commit), set at link time with
+// -ldflags "-X raftlab/bridge.Engine=<sha>". Shared links carry it so a page
+// can tell when a link was made with a different engine.
+var Engine = "dev"
+
+// Request is one command from the page. Only the fields an op uses are read.
+// Seeds and hashes are strings: JavaScript numbers lose precision above 2^53.
+type Request struct {
+	Op string `json:"op"`
+
+	// open
+	Seed     string `json:"seed,omitempty"`
+	Mutation string `json:"mutation,omitempty"` // comma-separated, "" or "none" for correct code
+	Swarm    bool   `json:"swarm,omitempty"`
+	Faults   string `json:"faults,omitempty"` // "seed" (default) or "manual" (no faults)
+	// Repro is the text of a repro file. It stays text until Go parses it, so
+	// the seed inside never passes through a JavaScript number.
+	Repro string `json:"repro,omitempty"`
+
+	// forward, back
+	N uint64 `json:"n,omitempty"`
+	// goto
+	Step uint64 `json:"step,omitempty"`
+	// until, gotoTime: virtual time in nanoseconds
+	T int64 `json:"t,omitempty"`
+	// breaks
+	Set []string `json:"set,omitempty"`
+	// node
+	ID uint64 `json:"id,omitempty"`
+	// events
+	From  int      `json:"from,omitempty"`
+	Limit int      `json:"limit,omitempty"`
+	Kinds []string `json:"kinds,omitempty"`
+	// parity
+	Start  string   `json:"start,omitempty"`
+	Count  int      `json:"count,omitempty"`
+	Repros []string `json:"repros,omitempty"` // repro file texts
+}
+
+// Response is the answer to one request. Error is set (and nothing else is
+// meaningful) when the request failed.
+type Response struct {
+	API   int    `json:"api"`
+	Error string `json:"error,omitempty"`
+
+	Version  *Version  `json:"version,omitempty"`
+	Run      *Run      `json:"run,omitempty"`
+	Snapshot *Snapshot `json:"snapshot,omitempty"`
+	Hit      string    `json:"hit,omitempty"` // continue: the breakpoint that stopped the run, or ""
+	Breaks   []string  `json:"breaks,omitempty"`
+	Errors   []string  `json:"errors,omitempty"` // breaks: expressions that did not parse
+	Node     *NodeLog  `json:"node,omitempty"`
+	Events   *Events   `json:"events,omitempty"`
+	Result   *Result   `json:"result,omitempty"`
+	Parity   []string  `json:"parity,omitempty"`
+}
+
+// Version describes the engine.
+type Version struct {
+	API    int    `json:"api"`
+	Engine string `json:"engine"`
+	Go     string `json:"go"`
+}
+
+// Run describes the opened run. Its Result fields come from a "shadow" run of
+// the same options to the end, so the page can show where the run is going
+// (for example a marker at the violation) before the cursor gets there.
+type Run struct {
+	Seed      string `json:"seed"`
+	Mutations string `json:"mutations"`
+	Manual    bool   `json:"manual"`
+	Nodes     int    `json:"nodes"`
+	Clients   int    `json:"clients"`
+	Duration  int64  `json:"duration"` // faults stop here (ns)
+	Settle    int64  `json:"settle"`
+	End       int64  `json:"end"` // Duration + Settle: the run ends here
+	Result    Result `json:"result"`
+}
+
+// Result summarises a finished run.
+type Result struct {
+	Property        string `json:"property"` // property that failed, "" if the run passed
+	Violation       string `json:"violation,omitempty"`
+	ViolationAt     int64  `json:"violationAt,omitempty"`
+	ViolationStep   uint64 `json:"violationStep,omitempty"`
+	Linearizability string `json:"linearizability"`
+	Steps           uint64 `json:"steps"`
+	TraceHash       string `json:"traceHash"`
+	Ops             int    `json:"ops"`
+	Completed       int    `json:"completed"`
+	Leaders         int    `json:"leaders"`
+	Faults          int    `json:"faults"`
+}
+
+// Snapshot is the state at the cursor. The page draws everything from it.
+type Snapshot struct {
+	Step      uint64      `json:"step"`
+	T         int64       `json:"t"`
+	State     string      `json:"state"` // "running", "done" or "violation"
+	Violation string      `json:"violation,omitempty"`
+	Nodes     []Node      `json:"nodes"`
+	InFlight  []Message   `json:"inflight"`
+	Last      []Event     `json:"last"` // events of the most recent step
+	Faults    FaultsState `json:"faults"`
+}
+
+// Node is one node at the cursor. LogTail holds at most TailLen entries; the
+// "node" op returns the whole log.
+type Node struct {
+	ID          uint64     `json:"id"`
+	Up          bool       `json:"up"`
+	PausedUntil int64      `json:"pausedUntil"`
+	Role        string     `json:"role"` // "Leader", "Candidate", "Follower", or "" when down
+	Term        uint64     `json:"term"`
+	Vote        uint64     `json:"vote"`
+	Lead        uint64     `json:"lead"`
+	Commit      uint64     `json:"commit"`
+	Applied     uint64     `json:"applied"`
+	Last        uint64     `json:"last"`
+	Snap        uint64     `json:"snap"`
+	LogLen      int        `json:"logLen"`
+	LogTail     []LogEntry `json:"logTail"`
+}
+
+// TailLen is how many log entries a snapshot carries per node.
+const TailLen = 16
+
+// LogEntry is one log entry.
+type LogEntry struct {
+	I    uint64 `json:"i"`
+	T    uint64 `json:"t"`
+	Noop bool   `json:"noop,omitempty"`
+	Size int    `json:"size"`
+}
+
+// NodeLog is a node's whole log (after its snapshot).
+type NodeLog struct {
+	ID  uint64     `json:"id"`
+	Log []LogEntry `json:"log"`
+}
+
+// Message is a message in flight.
+type Message struct {
+	ID     uint64 `json:"id"`
+	From   uint64 `json:"from"`
+	To     uint64 `json:"to"`
+	Sent   int64  `json:"sent"`
+	Arrive int64  `json:"arrive"`
+	Desc   string `json:"desc"`
+}
+
+// Event is one trace event.
+type Event struct {
+	Step   uint64           `json:"step"`
+	T      int64            `json:"t"`
+	Kind   string           `json:"kind"`
+	Node   uint64           `json:"node,omitempty"`
+	Peer   uint64           `json:"peer,omitempty"`
+	Detail string           `json:"detail,omitempty"`
+	Attrs  map[string]int64 `json:"attrs,omitempty"`
+}
+
+// Events is one page of the event stream.
+type Events struct {
+	From   int     `json:"from"`
+	Total  int     `json:"total"`
+	Events []Event `json:"events"`
+}
+
+// FaultsState is the fault schedule: what has been injected so far.
+type FaultsState struct {
+	Injected int     `json:"injected"`
+	Schedule []Fault `json:"schedule"`
+}
+
+// Fault is one injected fault, resolved to nodes and a duration.
+type Fault struct {
+	At    int64    `json:"at"`
+	Kind  string   `json:"kind"`
+	Node  uint64   `json:"node,omitempty"`
+	Peer  uint64   `json:"peer,omitempty"`
+	Side  []uint64 `json:"side,omitempty"`
+	Other []uint64 `json:"other,omitempty"`
+	Dur   int64    `json:"dur,omitempty"`
+}
