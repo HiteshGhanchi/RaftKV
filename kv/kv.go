@@ -83,10 +83,18 @@ func (r *reader) str() string {
 	return s
 }
 
+// end marks the input corrupt if anything is left after the last field.
+func (r *reader) end() {
+	if r.err == nil && len(r.b) != 0 {
+		r.err = errCorrupt
+	}
+}
+
 // DecodeCommand is the inverse of Encode.
 func DecodeCommand(p []byte) (Command, error) {
 	r := &reader{b: p}
 	c := Command{ClientID: r.uvarint(), Seq: r.uvarint(), Op: Op(r.byte()), Key: r.str(), Value: r.str()}
+	r.end()
 	return c, r.err
 }
 
@@ -180,6 +188,7 @@ func (s *Store) Restore(p []byte) error {
 		id := r.uvarint()
 		sessions[id] = session{seq: r.uvarint(), result: r.str()}
 	}
+	r.end()
 	if r.err != nil {
 		return fmt.Errorf("kv: restore: %w", r.err)
 	}

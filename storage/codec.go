@@ -7,7 +7,10 @@ import (
 	"raftlab/raft"
 )
 
-var errShort = errors.New("storage: truncated record")
+var (
+	errShort    = errors.New("storage: truncated record")
+	errTrailing = errors.New("storage: unexpected bytes after record")
+)
 
 // decoder reads uvarints and length-prefixed byte strings from a buffer.
 type decoder struct {
@@ -78,5 +81,8 @@ func encodeSnapshot(s *raft.Snapshot) []byte {
 func decodeSnapshot(p []byte) (*raft.Snapshot, error) {
 	d := &decoder{b: p}
 	s := &raft.Snapshot{Index: d.uvarint(), Term: d.uvarint(), Data: d.bytes()}
+	if d.err == nil && len(d.b) != 0 {
+		d.err = errTrailing
+	}
 	return s, d.err
 }

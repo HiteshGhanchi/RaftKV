@@ -109,8 +109,8 @@ func replay(data []byte, st *State) int {
 		switch typ {
 		case recEntry:
 			e := decodeEntry(d)
-			if d.err != nil {
-				return off
+			if d.err != nil || len(d.b) != 0 {
+				return off // malformed behind a valid checksum: treat as the end
 			}
 			// A rewritten index means the leader overwrote a conflicting
 			// suffix (Figure 2, AppendEntries rule 3): drop it here too.
@@ -119,10 +119,11 @@ func replay(data []byte, st *State) int {
 			}
 			st.Entries = append(st.Entries, e)
 		case recHardState:
-			st.HardState = decodeHardState(d)
-			if d.err != nil {
-				return off
+			hs := decodeHardState(d)
+			if d.err != nil || len(d.b) != 0 {
+				return off // keep the last good hard state
 			}
+			st.HardState = hs
 		default:
 			return off
 		}
