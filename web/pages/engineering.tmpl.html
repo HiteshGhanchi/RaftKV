@@ -1,0 +1,136 @@
+<!-- title: Engineering -->
+<!-- description: How raftlab is tested and how fast it runs, with every figure read from the results files in the repository. -->
+<h1>Engineering</h1>
+<p>Every figure on this page is read from a file in the repository's <code>results/</code> directory
+when the site is built, and a test checks every figure against its file. Each section names the file and
+the command that wrote it. They were measured on a single laptop
+({{s "bench-3n-32c.json" "Machine.cpu"}}, {{s "bench-3n-32c.json" "Machine.go"}}), so they show
+relative costs, not what other machines will see.</p>
+
+<h2 id="bugzoo">Bug zoo</h2>
+<p>Each mutation switches off a rule of the protocol. The chaos harness runs it on
+{{n "bugzoo.json" "seeds" "int"}} seeds and counts the seeds whose run fails a check.
+{{n "bugzoo.json" "caught" "int"}} of the {{n "bugzoo.json" "total" "int"}} mutations are caught;
+it takes a median of {{n "bugzoo.json" "medianSeedsToDetect" "1"}} seeds to find a mutation. With swarm
+testing, where each seed also switches some kinds of fault off, the median is
+{{n "bugzoo-swarm.json" "medianSeedsToDetect" "1"}}. The detection rate is the honest measure:
+<code>{{s "bugzoo.json" "rows.0.Mutation"}}</code> fails on {{n "bugzoo.json" "rows.0.Caught" "int"}} seeds
+and <code>{{s "bugzoo.json" "rows.2.Mutation"}}</code> on {{n "bugzoo.json" "rows.2.Caught" "int"}}, because
+they need elections and crashes in a particular order.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Bug zoo, scrolls">
+<table class="figures">
+<thead><tr><th scope="col">Mutation</th><th scope="col">Rule it breaks</th><th scope="col">Seeds that fail</th><th scope="col">First failing seed</th></tr></thead>
+<tbody>
+{{range $i := count "bugzoo.json" "rows"}}<tr><th scope="row"><code>{{s "bugzoo.json" (p "rows" $i "Mutation")}}</code></th><td>{{s "bugzoo.json" (p "rows" $i "Rule")}}</td><td>{{n "bugzoo.json" (p "rows" $i "Caught") "int"}} of {{n "bugzoo.json" (p "rows" $i "Seeds") "int"}}</td><td>{{n "bugzoo.json" (p "rows" $i "FirstSeed") "int"}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+<p class="note">From {{src "bugzoo.json"}} (<code>./bin/raftlab-chaos -bugzoo -seeds {{n "bugzoo.json" "seeds" "raw"}} -out results/bugzoo.json</code>)
+and {{src "bugzoo-swarm.json"}} (<code>./bin/raftlab-chaos -bugzoo -swarm -seeds {{n "bugzoo-swarm.json" "seeds" "raw"}} -out results/bugzoo-swarm.json</code>).
+Each failure is a <a href="challenges.html">challenge</a> on this site.</p>
+
+<h2 id="chaos">Chaos sweep</h2>
+<p>With correct code, {{n "chaos-10000.json" "Runs" "int"}} seeds ran with faults and then a
+recovery period: {{n "chaos-10000.json" "Failed" "int"}} failed, {{n "chaos-10000.json" "Inconclusive" "int"}}
+were inconclusive, and all {{n "chaos-10000.json" "Ops" "int"}} client operations were checked for
+linearizability.</p>
+<p class="note">From {{src "chaos-10000.json"}} (<code>./bin/raftlab-chaos -seeds {{n "chaos-10000.json" "Runs" "raw"}} -out results/chaos-10000.json</code>).</p>
+
+<h2 id="shrink">Shrinking</h2>
+<p>Faults are data, so a failing run can be shrunk by delta debugging: faults are removed while the
+same check still fails. The shrunk runs are the regression tests and the challenges.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Shrunk failures, scrolls">
+<table class="figures">
+<thead><tr><th scope="col">Mutation</th><th scope="col">Seed</th><th scope="col">Check that fails</th><th scope="col">Faults before</th><th scope="col">Faults after</th><th scope="col">Runs to shrink</th></tr></thead>
+<tbody>
+{{range $i := count "shrink.json" "rows"}}<tr><th scope="row"><code>{{s "shrink.json" (p "rows" $i "Mutation")}}</code></th><td>{{n "shrink.json" (p "rows" $i "Seed") "int"}}</td><td>{{s "shrink.json" (p "rows" $i "property")}}</td><td>{{n "shrink.json" (p "rows" $i "before.faults") "int"}}</td><td>{{n "shrink.json" (p "rows" $i "after.faults") "int"}}</td><td>{{n "shrink.json" (p "rows" $i "runs") "int"}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+<p class="note">From {{src "shrink.json"}} (<code>./bin/raftlab-chaos -shrink-zoo results/bugzoo.json -out results/shrink.json</code>).</p>
+
+<h2 id="mutants">Mutation testing</h2>
+<p>A tool makes a single small change to the code at a time (a <code>&lt;</code> becomes
+<code>&lt;=</code>, a condition becomes true, a statement is deleted) and checks whether the unit
+tests or a chaos run notice. A mutant that nobody notices is a gap in the tests. "Before" is the
+first full run; "after" is the run once tests were written for the survivors. The sets of mutants
+differ a little between the runs, because the code and the mutator changed in between, and the
+<code>raft</code> "after" row includes re-runs of the mutants listed in its file (see <code>docs/MUTANTS.md</code>).</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Mutation testing, scrolls">
+<table class="figures">
+<thead><tr><th scope="col">Package</th><th scope="col">Run</th><th scope="col">Mutants that compile</th><th scope="col">Caught by unit tests</th><th scope="col">Caught by chaos runs</th><th scope="col">Caught by either</th><th scope="col">Survived</th></tr></thead>
+<tbody>
+{{range $f := list "mutants-before.json" "mutants.json" "mutants-storage-before.json" "mutants-storage.json" "mutants-kv-before.json" "mutants-kv.json"}}<tr><th scope="row"><code>{{s $f "summary.Package"}}</code></th><td>{{if contains $f "before"}}before{{else}}after{{end}}</td><td>{{n $f "summary.Compiled" "int"}}</td><td>{{n $f "summary.UnitScore" "pct"}}</td><td>{{n $f "summary.HarnessScore" "pct"}}</td><td>{{n $f "summary.CombinedScore" "pct"}}</td><td>{{n $f "summary.Survived" "int"}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+<p class="note">From {{src "mutants.json"}}, {{src "mutants-storage.json"}}, {{src "mutants-kv.json"}}
+and the <code>-before</code> files beside them (<code>./bin/raftlab-mutants -progress data/mutants-progress.jsonl -out results/mutants.json</code>;
+<code>-pkg storage</code> and <code>-pkg kv</code> for the others). The method is in <code>docs/MUTANTS.md</code>.</p>
+
+<h2 id="tla">Model checking</h2>
+<p>The protocol is also written in TLA+. With the commit rule's term check switched off, the TLC
+model checker finds the Figure 8 bug as a shortest counterexample; with the correct rule it finishes
+with no errors within the same bounds. The bounds, state counts and the trace are in {{src "tlc.md"}}.</p>
+
+<h2 id="debugger">Debugger</h2>
+<p>Going back a step re-runs the run from its start, which works because a seed gives the same run
+every time. Time for a single step back, over {{n "debug-back.json" "seeds" "int"}} seeds (median run
+{{n "debug-back.json" "medianSteps" "int"}} steps, longest {{n "debug-back.json" "maxSteps" "int"}}):</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Step back times, scrolls">
+<table class="figures">
+<thead><tr><th scope="col">Where in the run</th><th scope="col">p50</th><th scope="col">p99</th><th scope="col">Slowest</th></tr></thead>
+<tbody>
+{{range $i := count "debug-back.json" "points"}}<tr><th scope="row">{{s "debug-back.json" (p "points" $i "Position")}}</th><td>{{n "debug-back.json" (p "points" $i "P50ms") "1"}} ms</td><td>{{n "debug-back.json" (p "points" $i "P99ms") "1"}} ms</td><td>{{n "debug-back.json" (p "points" $i "Maxms") "1"}} ms</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+<p class="note">From {{src "debug-back.json"}} (<code>raftlab-debug -measure-back -seeds {{n "debug-back.json" "seeds" "raw"}} -out results/debug-back.json</code>).</p>
+
+<p>Recording every event costs little when the events are only counted; writing them as JSON costs more:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tracing cost, scrolls">
+<table class="figures">
+<thead><tr><th scope="col">Trace sink</th><th scope="col">Seeds per second</th><th scope="col">Slowdown</th></tr></thead>
+<tbody>
+{{range $i := count "trace-overhead.json" "modes"}}<tr><th scope="row">{{s "trace-overhead.json" (p "modes" $i "Name")}}</th><td>{{n "trace-overhead.json" (p "modes" $i "SeedsPerSec") "1"}}</td><td>{{n "trace-overhead.json" (p "modes" $i "Slowdown") "x"}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+<p class="note">{{n "trace-overhead.json" "seeds" "int"}} seeds, workers: {{n "trace-overhead.json" "workers" "int"}}. Same event hashes in every mode: {{s "trace-overhead.json" "hashesIdentical"}}.
+From {{src "trace-overhead.json"}} (<code>raftlab-chaos -overhead -seeds {{n "trace-overhead.json" "seeds" "raw"}} -out results/trace-overhead.json</code>).</p>
+
+<h2 id="bench">Real cluster</h2>
+<p>The same Raft code also runs as a real key-value server. These runs keep every node in a single process
+on the laptop, over loopback HTTP, each with its own write-ahead log on
+{{s "bench-3n-32c.json" "Machine.filesystem"}}. Every operation writes a
+{{n "bench-3n-32c.json" "Payload" "int"}}-byte value.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Benchmarks, scrolls">
+<table class="figures">
+<thead><tr><th scope="col">Nodes</th><th scope="col">Clients</th><th scope="col">Requests per batch, at most</th><th scope="col">Skips fsync (unsafe)</th><th scope="col">Writes per second</th><th scope="col">p50</th><th scope="col">p99</th></tr></thead>
+<tbody>
+{{range $f := list "bench-3n-32c.json" "bench-5n-32c.json" "bench-3n-1c.json" "bench-3n-32c-nobatch.json" "bench-3n-32c-nosync.json"}}<tr><th scope="row">{{n $f "Nodes" "int"}}</th><td>{{n $f "Clients" "int"}}</td><td>{{n $f "MaxBatch" "int"}}</td><td>{{s $f "NoSync"}}</td><td>{{n $f "OpsPerSec" "int"}}</td><td>{{n $f "P50ms" "2"}} ms</td><td>{{n $f "P99ms" "2"}} ms</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+<p>Failover: the leader was killed {{n "bench-3n-failover.json" "FailoverRuns.#" "int"}} times; the
+next write was acknowledged after {{n "bench-3n-failover.json" "FailoverP50" "1"}} ms at the median
+and {{n "bench-3n-failover.json" "FailoverMax" "1"}} ms at most.</p>
+<p class="note">From <code>results/bench-*.json</code>, for example {{src "bench-3n-32c.json"}} (<code>./scripts/bench.sh</code>). The method is in <code>docs/BENCHMARKS.md</code>.</p>
+
+<h2 id="browser">This site's engine</h2>
+<p>The simulator on this site is the same Go code compiled to WebAssembly. Same event
+hashes as the native build over {{n "wasm.json" "parity_runs" "int"}} runs: {{s "wasm.json" "parity_identical"}}. At engine {{s "wasm.json" "engine"}} it was
+{{n "wasm.json" "wasm_bytes" "int"}} bytes, {{n "wasm.json" "wasm_gzip9_bytes" "int"}} gzipped; the
+same runs took {{n "wasm.json" "native_seconds" "2"}} s natively and {{n "wasm.json" "wasm_node_seconds" "2"}} s
+as WebAssembly in Node.</p>
+<p>In {{s "wasm-browser.json" "browser"}}, at engine {{s "wasm-browser.json" "engine"}}, the engine runs
+{{n "wasm-browser.json" "unthrottled.seeds_per_second" "1"}} seeds a second. Going to a step of
+{{s "wasm-browser.json" "goto_run"}} ({{n "wasm-browser.json" "unthrottled.goto_run_steps" "int"}} steps)
+takes {{n "wasm-browser.json" "unthrottled.goto_ms_p50" "1"}} ms at p50 and
+{{n "wasm-browser.json" "unthrottled.goto_ms_max" "1"}} ms at most, over
+{{n "wasm-browser.json" "gotos" "int"}} gotos. With the browser's CPU throttled as a rough stand-in
+for a phone: {{n "wasm-browser.json" "cpu_throttle_4x.seeds_per_second" "1"}} seeds a second, and
+{{n "wasm-browser.json" "cpu_throttle_4x.goto_ms_p50" "1"}} ms at p50 and
+{{n "wasm-browser.json" "cpu_throttle_4x.goto_ms_max" "1"}} ms at most for a goto.</p>
+<p class="note">From {{src "wasm.json"}} (<code>{{s "wasm.json" "command"}}</code>) and
+{{src "wasm-browser.json"}} (<code>{{s "wasm-browser.json" "command"}}</code>).</p>

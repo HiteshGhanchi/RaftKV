@@ -51,7 +51,7 @@ func write(t *testing.T, p, s string) {
 func TestSite_InternalLinksResolve(t *testing.T) {
 	web, wasm := fakeWeb(t)
 	out := filepath.Join(t.TempDir(), "site")
-	r, err := Build(Config{Web: web, Wasm: wasm, Out: out, Engine: "test"})
+	r, err := Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: out, Engine: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,18 +77,18 @@ func TestSite_InternalLinksResolve(t *testing.T) {
 func TestSite_BrokenLinkFails(t *testing.T) {
 	web, wasm := fakeWeb(t)
 	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href=\"missing.html\">x</a>\n")
-	_, err := Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")})
+	_, err := Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")})
 	if err == nil || !strings.Contains(err.Error(), `"missing.html" not found`) {
 		t.Fatalf("err = %v, want a broken-link error", err)
 	}
 	// A colon in the fragment does not make a link external.
 	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href='gone.html#t=1:2'>x</a>\n")
-	_, err = Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")})
+	_, err = Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")})
 	if err == nil || !strings.Contains(err.Error(), `"gone.html#t=1:2" not found`) {
 		t.Fatalf("err = %v, want a broken-link error", err)
 	}
 	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href=\"/play.html\">x</a>\n")
-	_, err = Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")})
+	_, err = Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")})
 	if err == nil || !strings.Contains(err.Error(), "absolute") {
 		t.Fatalf("err = %v, want an absolute-link error", err)
 	}
@@ -104,7 +104,7 @@ func TestSite_Budget(t *testing.T) {
 		b.WriteByte("abcdefghijklmnopqrstuvwxyz0123456789"[x>>27])
 	}
 	write(t, filepath.Join(web, "dist", "js", "big.js"), b.String())
-	_, err := Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")})
+	_, err := Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")})
 	if err == nil || !strings.Contains(err.Error(), "budget") {
 		t.Fatalf("err = %v, want a budget error", err)
 	}
@@ -115,7 +115,7 @@ func TestSite_RefusesToDeleteOtherDirectories(t *testing.T) {
 	web, wasm := fakeWeb(t)
 	out := t.TempDir()
 	write(t, filepath.Join(out, "precious.txt"), "keep me")
-	if _, err := Build(Config{Web: web, Wasm: wasm, Out: out}); err == nil {
+	if _, err := Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: out}); err == nil {
 		t.Fatal("built into a directory it did not create")
 	}
 	if _, err := os.Stat(filepath.Join(out, "precious.txt")); err != nil {
@@ -126,7 +126,7 @@ func TestSite_RefusesToDeleteOtherDirectories(t *testing.T) {
 func TestSite_MissingHeaderFails(t *testing.T) {
 	web, wasm := fakeWeb(t)
 	write(t, filepath.Join(web, "pages", "extra.html"), "<p>no headers</p>\n")
-	if _, err := Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")}); err == nil {
+	if _, err := Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")}); err == nil {
 		t.Fatal("built a page without a title")
 	}
 }
@@ -143,7 +143,7 @@ func TestSite_ThemeHeader(t *testing.T) {
 	web, wasm := fakeWeb(t)
 	write(t, filepath.Join(web, "pages", "notes.html"), "<!-- title: Notes -->\n<!-- description: x -->\n<!-- theme: notebook -->\n<p>x</p>\n")
 	out := filepath.Join(t.TempDir(), "site")
-	if _, err := Build(Config{Web: web, Wasm: wasm, Out: out}); err != nil {
+	if _, err := Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: out}); err != nil {
 		t.Fatal(err)
 	}
 	notes, _ := os.ReadFile(filepath.Join(out, "notes.html"))
@@ -155,7 +155,7 @@ func TestSite_ThemeHeader(t *testing.T) {
 		t.Error("an ordinary page lacks the toggle or is pinned")
 	}
 	write(t, filepath.Join(web, "pages", "notes.html"), "<!-- title: Notes -->\n<!-- description: x -->\n<!-- theme: dark -->\n<p>x</p>\n")
-	if _, err := Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")}); err == nil {
+	if _, err := Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")}); err == nil {
 		t.Fatal("accepted theme: dark")
 	}
 }

@@ -52,10 +52,11 @@ const marker = ".raftlab-site"
 
 // Config says where the inputs are and where the site goes.
 type Config struct {
-	Web    string // the web/ directory
-	Wasm   string // directory with raftlab.wasm and wasm_exec.js; "" to skip
-	Out    string
-	Engine string // shown in the footer
+	Web     string // the web/ directory
+	Wasm    string // directory with raftlab.wasm and wasm_exec.js; "" to skip
+	Out     string
+	Engine  string // shown in the footer
+	Results string // the results/ directory, for *.tmpl.html pages
 }
 
 // navItems is the top bar in order. Pages that do not exist yet are left out.
@@ -90,6 +91,7 @@ func main() {
 	flag.StringVar(&c.Wasm, "wasm", "bin/wasm", `directory holding raftlab.wasm and wasm_exec.js ("" to leave them out)`)
 	flag.StringVar(&c.Out, "out", "site", "output directory")
 	flag.StringVar(&c.Engine, "engine", "dev", "engine id shown in the footer (a git commit)")
+	flag.StringVar(&c.Results, "results", "results", "the results/ directory the engineering page is generated from")
 	serve := flag.String("serve", "", "after building, serve the site on this address, for example :8080")
 	static := flag.Bool("static", false, "with -serve: serve -out as it is, without building (for testing a built or downloaded site)")
 	gen := flag.Bool("gen-challenges", false, "write web/challenges/*.json from harness/testdata/schedules and results/bugzoo.json (run from the repo root), then exit")
@@ -157,7 +159,10 @@ func Build(c Config) (Report, error) {
 	sort.Strings(pages)
 	exists := map[string]bool{}
 	for _, p := range pages {
-		exists[p] = true
+		if exists[outName(p)] {
+			return r, fmt.Errorf("%s: two pages would both be written as %s", p, outName(p))
+		}
+		exists[outName(p)] = true
 	}
 	scripted := false
 	for _, p := range pages {
@@ -227,6 +232,14 @@ func clean(out string) error {
 	return nil
 }
 
+// outName is where a page is written: x.tmpl.html becomes x.html.
+func outName(page string) string {
+	if base, ok := strings.CutSuffix(page, ".tmpl.html"); ok {
+		return base + ".html"
+	}
+	return page
+}
+
 var frontMatter = regexp.MustCompile(`^<!--\s*(\w+):\s*(.*?)\s*-->$`)
 
 func writePage(c Config, layout *template.Template, page string, exists map[string]bool) (pageData, error) {
@@ -263,7 +276,14 @@ func writePage(c Config, layout *template.Template, page string, exists map[stri
 	if d.Title == "" || d.Description == "" {
 		return fail(errors.New("needs <!-- title: ... --> and <!-- description: ... --> lines first"))
 	}
-	d.Content = template.HTML(strings.Join(lines[body:], "\n"))
+	content := strings.Join(lines[body:], "\n")
+	if outName(page) != page {
+		if content, err = renderTemplate(c.Results, c.Engine, page, content); err != nil {
+			return fail(err)
+		}
+	}
+	d.Content = template.HTML(content)
+	page = outName(page)
 	for _, n := range navItems {
 		if exists[n.Page] {
 			d.Nav = append(d.Nav, navLink{Label: n.Label, Href: d.Root + n.Page, Current: n.Page == page})

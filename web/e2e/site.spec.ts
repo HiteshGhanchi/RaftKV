@@ -7,7 +7,7 @@ import { atStep, call, loadEngineInPage, nodesText, opened, step, traceHash, wat
 
 test("every page loads without console errors", async ({ page }) => {
   const errors = watchErrors(page);
-  for (const p of ["index.html", "challenges.html", "about.html"]) {
+  for (const p of ["index.html", "challenges.html", "engineering.html", "about.html"]) {
     await page.goto(p);
     await expect(page.locator("main")).toBeVisible();
   }
@@ -152,7 +152,7 @@ test("a phone-sized screen has no sideways scrolling", async ({ browser }) => {
   const page = await ctx.newPage();
   const errors = watchErrors(page);
   try {
-    for (const p of ["index.html", "challenges.html", "about.html", "play.html#seed=151&mutation=commit-prev-term"]) {
+    for (const p of ["index.html", "challenges.html", "engineering.html", "about.html", "play.html#seed=151&mutation=commit-prev-term"]) {
       await page.goto(p);
       if (p.startsWith("play")) {
         await opened(page);

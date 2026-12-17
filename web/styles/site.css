@@ -373,3 +373,12 @@ table.ops tr.unknown { color: var(--fault); }
 table.ops tr.now td { background: var(--live-soft); }
 button.step-link { min-height: 1.6rem; padding: 0 0.4rem; font: inherit; }
 iframe.viz { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+
+/* ---------------------------------------------------------------- engineering */
+table.figures { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; margin-bottom: 0.25rem; }
+.figures th, .figures td { border-bottom: 1px solid var(--line); padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+.figures thead th { color: var(--muted); font-weight: 500; border-bottom-color: var(--grid-strong); }
+.figures td:has(> data), .figures th:has(> data), .figures td:has(> span[data-from]) { text-align: right; white-space: nowrap; font-family: var(--mono); }
+.figures td code { white-space: nowrap; }
+main > p.note { max-width: var(--measure); }
+.figures tbody th { font-weight: 400; }

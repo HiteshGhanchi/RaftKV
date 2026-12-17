@@ -187,7 +187,7 @@ a specific schedule (Figure 8 needs about five elections in a particular order, 
 needs a crash between granting a vote and a second candidate asking). The detection rate is the
 honest measure, and it says that a few hundred seeds are not enough for these bugs.
 
-### Chaos sweep (`./bin/raftlab-chaos -seeds 10000`, [`results/chaos-10000.json`](results/chaos-10000.json))
+### Chaos sweep (`./bin/raftlab-chaos -seeds 10000 -out results/chaos-10000.json`, [`results/chaos-10000.json`](results/chaos-10000.json))
 
 10,000 runs (4 s of faults plus 2 s of recovery each, virtual time), 0 failures, 0 inconclusive,
 1,592,965 client operations checked. It took 22 s of wall time on 16 threads.

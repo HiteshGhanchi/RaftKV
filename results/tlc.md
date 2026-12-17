@@ -26,8 +26,7 @@ search is breadth-first, this is a shortest counterexample within these bounds. 
    the committed entry, so LeaderCompleteness fails (and s2 would overwrite the entry).
 
 The same bug is also caught on the Go side by the unit test
-`TestFigure8LeaderDoesNotCommitOldTermByCounting` and by the chaos harness (5 of 3000 seeds,
-`results/bugzoo.json`).
+`TestFigure8LeaderDoesNotCommitOldTermByCounting` and by the chaos harness (`results/bugzoo.json`).
 
 ## Correct spec (bug off)
 
