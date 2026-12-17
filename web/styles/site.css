@@ -382,3 +382,20 @@ table.figures { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-
 .figures td code { white-space: nowrap; }
 main > p.note { max-width: var(--measure); }
 .figures tbody th { font-weight: 400; }
+
+/* ---------------------------------------------------------------- learn */
+.draft-text { border: 2px dashed var(--fault); padding: 0.5rem 0.75rem; color: var(--fault); }
+figure.scenario { margin: 1.5rem 0; padding: 0.75rem 1rem; border: 1px solid var(--line); border-left: 3px solid var(--live); border-radius: var(--radius); max-width: 48rem; }
+figure.scenario figcaption { max-width: var(--measure); }
+.sc-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin: 0.75rem 0 0; }
+.sc-bar .note { margin: 0; }
+.sc-view { display: grid; grid-template-columns: minmax(0, 18rem) 1fr; gap: 0 1.25rem; margin-top: 0.75rem; }
+.sc-view[hidden] { display: none; }
+.sc-bar [hidden] { display: none; }
+.sc-side { min-width: 0; }
+.sc-cluster svg { width: 100%; height: auto; display: block; }
+.sc-controls { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
+.sc-position, .sc-holds { margin: 0.3rem 0; font-family: var(--mono); font-size: 0.88rem; }
+.sc-holds.yes { color: var(--live); font-weight: 600; }
+.sc-nodes { margin: 0; padding-left: 1.1rem; font: 0.85rem var(--mono); }
+@media (max-width: 700px) { .sc-view { grid-template-columns: 1fr; } .sc-cluster { max-width: 18rem; } }

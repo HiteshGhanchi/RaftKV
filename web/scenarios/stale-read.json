@@ -1,0 +1,12 @@
+{
+  "title": "A stale read from an old leader",
+  "open": {
+    "seed": "35",
+    "mutation": "stale-read"
+  },
+  "step": 2227,
+  "assert": "leader 1 and leader 3 and cut 1",
+  "first": "leader 1 and leader 3",
+  "ends": "not linearizable",
+  "caption": "Node 1 is cut off but still believes it leads, while node 3 leads a newer term. With the stale-read bug, a leader answers reads without first checking that a majority still follows it, and this run's history fails the linearizability check."
+}

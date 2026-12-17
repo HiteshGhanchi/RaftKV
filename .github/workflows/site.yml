@@ -51,6 +51,13 @@ jobs:
           name: site
           path: site/
           retention-days: 7
+      - name: Pages with drafts (tested, never deployed)
+        run: go run ./cmd/raftlab-site -engine "${ENGINE::7}" -drafts -out site-drafts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-drafts
+          path: site-drafts/
+          retention-days: 7
       - name: Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES_DEPLOY == 'true'
         uses: actions/upload-pages-artifact@v3
@@ -84,6 +91,18 @@ jobs:
         env:
           PW_STATIC: "1"
         run: npx playwright test
+      - uses: actions/download-artifact@v4
+        with:
+          name: site-drafts
+          path: site-drafts/
+      - name: Learn pages (drafts build; they must not skip here)
+        working-directory: web
+        env:
+          PW_STATIC: "1"
+          LEARN_REQUIRED: "1"
+        run: |
+          rm -rf ../site && mv ../site-drafts ../site
+          npx playwright test site -g "learn pages"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

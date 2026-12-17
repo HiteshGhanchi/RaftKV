@@ -1,0 +1,10 @@
+<!-- title: Crashes and fsync -->
+<!-- description: Which state a Raft node must keep on disk, and what goes wrong when it does not. -->
+<!-- theme: notebook -->
+<!-- draft: yes -->
+<!-- script: page-learn -->
+<h1>Crashes and fsync</h1>
+<p class="draft-text">Your text: Figure 2's persistent state (currentTerm, votedFor, log[]), and why it must reach the disk before a node answers an RPC.</p>
+<div class="scenario" data-scenario="skip-fsync"></div>
+<p class="draft-text">Your text: what this costs (the benchmarks on the Engineering page compare runs with and without fsync) and why skipping it is unsafe.</p>
+<p><a href="linearizability.html">Next: linearizability</a></p>

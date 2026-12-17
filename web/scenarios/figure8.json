@@ -1,0 +1,12 @@
+{
+  "title": "Figure 8: committing an old-term entry by counting",
+  "open": {
+    "seed": "151",
+    "mutation": "commit-prev-term"
+  },
+  "step": 3391,
+  "assert": "violation",
+  "first": "violation",
+  "ends": "violation",
+  "caption": "With the commit-prev-term bug, a leader counted replicas of an entry from an earlier term and committed it. Here a new leader is elected without that entry, and LeaderCompleteness fails."
+}

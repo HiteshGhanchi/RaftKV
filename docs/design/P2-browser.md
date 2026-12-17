@@ -240,6 +240,7 @@ about 104 days, and a run lasts 6 s. Seeds, trace hashes and the engine id are *
 | `events` | `{from, limit, kinds?}` | one page of events (the full stream is 1.46 MB p50, too big to send whole) | none |
 | `result` | none | shadow run's `Result` summary, client operations, annotations | cached |
 | `viz` | none | Porcupine HTML (string; `check.History.VisualizeTo`, at most 4 MB) | one verbose check |
+| `holds` | `expr` (added in M10) | `holds`: whether the breakpoint condition is true at the current step. `forward`, `back`, `goto` and `snapshot` also take `expr` and answer with `holds` beside the snapshot (the Learn widgets) | none |
 | `history` | none (added in M8) | `history: {ops, total, linearizability}`: the shadow run's client operations by call time (at most 2,000), each with its call and answer steps, taken from the `client-call` and `client-ok` events (a client runs one operation at a time) | none |
 | `link` / `repro` | none | `{fragment, chars}` / repro JSON for download | none |
 | `check` | none: judges the open run (built in M5 this way, so the page sends no schedule) | `verdict: {mutated, correct, solved, why}` | 2 runs |
@@ -406,6 +407,20 @@ lazily, only on pages that run the engine.
 Learn scenarios (`web/scenarios/*.json`) are repros plus a step and an assertion, for example
 "leader 2 at step 812". A Go test checks every assertion, so captions cannot go stale silently when
 seeds move.
+
+As built (M10): a scenario is `{title, open, step, assert, first, ends, caption}`. `open` holds
+the open request's fields (seed, mutation, faults, or link); `assert` is a breakpoint condition
+(`debug.Parse`) that holds at the step; `first`, if set, is a condition that first holds at the
+step; `ends`, if set, is how the whole run ends (`ok`, `violation`, `not linearizable`). A new
+condition, `cut N`, holds when every link to and from node N is blocked, so "cut off" in a caption
+is checked too. Every number in a title or caption must be the step or a number in the conditions
+(Figure 2 and 8 and the cited sections aside), and numbers in words are refused. The widget sends
+`expr` with each move, so the step and whether the condition holds come back in one answer. A page writes
+`<div class="scenario" data-scenario="NAME"></div>`; the generator fills in the title, caption and
+an "Open in Play" link, and an unknown name fails the build. Pages marked `<!-- draft: yes -->`
+keep text slots (`class="draft-text"`) and are built only with `-drafts`; the Learn link appears
+once `learn/index.html` is published. The scenario reader is left out of the wasm build
+(`//go:build !js`), which keeps the engine under its budget.
 
 ### Visual theme (chosen by the owner on 2026-12-17)
 

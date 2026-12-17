@@ -1,0 +1,10 @@
+{
+  "title": "The first election",
+  "open": {
+    "seed": "1"
+  },
+  "step": 151,
+  "assert": "elected",
+  "first": "elected",
+  "caption": "A node wins the run's first election: it timed out, asked for votes, and a majority granted them."
+}

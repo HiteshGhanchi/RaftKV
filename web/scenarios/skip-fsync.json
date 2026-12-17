@@ -1,0 +1,12 @@
+{
+  "title": "An applied entry lost across crashes",
+  "open": {
+    "seed": "3",
+    "mutation": "skip-fsync"
+  },
+  "step": 3761,
+  "assert": "violation",
+  "first": "violation",
+  "ends": "violation",
+  "caption": "With the skip-fsync bug, nodes answer before their state reaches the disk, so a crash can erase a vote or an entry they acknowledged. Here a new leader lacks an entry that was already applied, and LeaderCompleteness fails."
+}

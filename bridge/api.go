@@ -39,6 +39,9 @@ type Request struct {
 	T int64 `json:"t,omitempty"`
 	// breaks
 	Set []string `json:"set,omitempty"`
+	// forward, back, goto, snapshot, holds: a breakpoint condition to
+	// evaluate at the resulting step (Response.Holds)
+	Expr string `json:"expr,omitempty"`
 	// node
 	ID uint64 `json:"id,omitempty"`
 	// events: from >= 0 pages forward from that index; from < 0 returns the
@@ -62,7 +65,8 @@ type Response struct {
 	Version  *Version  `json:"version,omitempty"`
 	Run      *Run      `json:"run,omitempty"`
 	Snapshot *Snapshot `json:"snapshot,omitempty"`
-	Hit      string    `json:"hit,omitempty"` // continue: the breakpoint that stopped the run, or ""
+	Hit      string    `json:"hit,omitempty"`   // continue: the breakpoint that stopped the run, or ""
+	Holds    *bool     `json:"holds,omitempty"` // holds: whether expr is true at the current step
 	Breaks   []string  `json:"breaks,omitempty"`
 	Errors   []string  `json:"errors,omitempty"` // breaks: expressions that did not parse
 	Node     *NodeLog  `json:"node,omitempty"`

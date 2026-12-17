@@ -18,6 +18,7 @@ type Pred func(*Session) bool
 //	elected                some node became leader in the last step
 //	leader N               node N is currently leader
 //	down N | up N          node N is crashed / running
+//	cut N                  every link to and from node N drops its messages
 //	term OP K              some running node's term OP K
 //	commit N OP K          node N's commit index OP K
 //	applied N OP K         node N's applied index OP K
@@ -88,6 +89,31 @@ func parseOne(f []string) (Pred, error) {
 				}
 			}
 			return false
+		}, nil
+	case "cut":
+		if len(f) != 2 {
+			return nil, fmt.Errorf("want cut N")
+		}
+		id, err := strconv.ParseUint(f[1], 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		return func(s *Session) bool {
+			blocked := map[[2]raft.NodeID]bool{}
+			for _, l := range s.sim.Blocked() {
+				blocked[l] = true
+			}
+			me, found := raft.NodeID(id), false
+			for _, n := range s.sim.Nodes() {
+				if n.ID == me {
+					found = true
+					continue
+				}
+				if !blocked[[2]raft.NodeID{me, n.ID}] || !blocked[[2]raft.NodeID{n.ID, me}] {
+					return false
+				}
+			}
+			return found
 		}, nil
 	case "term":
 		if len(f) != 3 {

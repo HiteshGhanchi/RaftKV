@@ -24,7 +24,8 @@ export default defineConfig({
   webServer: {
     // PW_STATIC=1 serves site/ as it is (CI tests the artifact it deploys);
     // otherwise the site is rebuilt from web/dist and bin/wasm first.
-    command: `go run ./cmd/raftlab-site -out site -serve :${PORT}${process.env["PW_STATIC"] ? " -static" : ""}`,
+    // Without PW_STATIC the build includes draft pages, so the Learn tests run.
+    command: `go run ./cmd/raftlab-site -out site -serve :${PORT}${process.env["PW_STATIC"] ? " -static" : " -drafts"}`,
     cwd: "..",
     url: `http://localhost:${PORT}/index.html`,
     reuseExistingServer: !process.env["CI"],

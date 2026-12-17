@@ -288,3 +288,58 @@ test("the history follows a fault edit made with its tab open", async ({ page })
   await expect(page.locator("#h-verdict")).toContainText("operations");
   expect(await rowsOf()).toBe(after);
 });
+
+// Learn pages are drafts until their text is written, and drafts are not
+// deployed, so these run on a build with -drafts and skip on the deployed one.
+const learnPages = ["index", "election", "replication", "figure8", "partitions", "crashes", "linearizability"];
+
+test("learn pages load and a scenario shows its step, its condition and its Play link", async ({ page }) => {
+  const res = await page.request.get("learn/index.html");
+  test.skip(!res.ok() && process.env["LEARN_REQUIRED"] === undefined, "the Learn pages are drafts and this build left them out");
+  expect(res.ok(), "learn/index.html is missing from a build that must have it").toBe(true);
+  const errors = watchErrors(page);
+  for (const p of learnPages) {
+    await page.goto(`learn/${p}.html`);
+    await expect(page.locator("main h1")).toBeVisible();
+  }
+  await page.goto("learn/partitions.html");
+  const fig = page.locator("figure.scenario").first();
+  await fig.locator(".sc-show").click();
+  await expect(fig.locator(".sc-holds")).toHaveText("leader 1 and leader 2 and cut 1: holds here", { timeout: 30_000 });
+  // Focus moves into the view when it opens, so keyboard users are not lost.
+  await expect(fig.locator(".sc-position")).toBeFocused();
+  await expect(fig.locator(".sc-position")).toContainText("(the scenario's step)");
+  await fig.getByRole("button", { name: "◀ Back" }).click();
+  await expect(fig.locator(".sc-holds")).toHaveText("leader 1 and leader 2 and cut 1: does not hold here");
+  // Showing the second scenario closes the first: the page has one engine.
+  const second = page.locator("figure.scenario").nth(1);
+  await second.locator(".sc-show").click();
+  await expect(second.locator(".sc-holds")).toHaveText("leader 1 and leader 3 and cut 1: holds here", { timeout: 30_000 });
+  await expect(fig.locator(".sc-view")).toBeHidden();
+  await fig.getByRole("link", { name: /Open in Play at step 5104/ }).click();
+  await opened(page);
+  await atStep(page, 5104);
+  expect(errors).toEqual([]);
+});
+
+test("learn pages have no sideways scrolling on a phone", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  try {
+    const res = await page.request.get("learn/index.html");
+    test.skip(!res.ok() && process.env["LEARN_REQUIRED"] === undefined, "the Learn pages are drafts and this build left them out");
+    expect(res.ok(), "learn/index.html is missing from a build that must have it").toBe(true);
+    for (const p of learnPages) {
+      await page.goto(`learn/${p}.html`);
+      const show = page.locator(".sc-show").first();
+      if ((await show.count()) > 0) {
+        await show.click();
+        await expect(page.locator(".sc-holds").first()).toContainText("holds here", { timeout: 30_000 });
+      }
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(wide, `${p} scrolls sideways by ${wide}px`).toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await ctx.close();
+  }
+});

@@ -1,0 +1,10 @@
+{
+  "title": "The first commit",
+  "open": {
+    "seed": "1"
+  },
+  "step": 181,
+  "assert": "leader 5 and commit 5 >= 1",
+  "first": "commit 5 >= 1",
+  "caption": "Node 5, the leader, commits entry 1, the empty entry every new leader appends: a majority now stores it, so no later leader can lack it. The followers learn of the commit from the leader's next message."
+}

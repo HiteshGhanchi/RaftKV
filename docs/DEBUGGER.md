@@ -19,7 +19,7 @@ page lists the tools and then walks through one real bug from the bug zoo: Figur
 
 Debugger commands: `step [N]`, `back [N]`, `goto K`, `run-to COND`, `break COND`, `continue`,
 `nodes`, `node N` (with its log), `inflight`, `events [N]`, `faults`, `finish`, `shiviz FILE`,
-`viz FILE`. Conditions: `violation`, `elected`, `leader N`, `down N`, `up N`, `term OP K`,
+`viz FILE`. Conditions: `violation`, `elected`, `leader N`, `down N`, `up N`, `cut N` (every link to and from N blocked), `term OP K`,
 `commit N OP K`, `applied N OP K`, `kind NAME`, `time OP DURATION`, `step OP K`, joined with `and`.
 
 How it works, briefly:

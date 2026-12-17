@@ -1,0 +1,11 @@
+<!-- title: Partitions and stale reads -->
+<!-- description: What a cut-off leader can and cannot do, and why reads need a check too. -->
+<!-- theme: notebook -->
+<!-- draft: yes -->
+<!-- script: page-learn -->
+<h1>Partitions and stale reads</h1>
+<p class="draft-text">Your text: what a network partition is, why the old leader does not know it has lost, and why it cannot commit anything.</p>
+<div class="scenario" data-scenario="partition-two-leaders"></div>
+<p class="draft-text">Your text: why a read served by the old leader can be stale, and how ReadIndex (thesis §6.4) makes the leader confirm a majority still follows it before answering.</p>
+<div class="scenario" data-scenario="stale-read"></div>
+<p><a href="crashes.html">Next: crashes and fsync</a></p>

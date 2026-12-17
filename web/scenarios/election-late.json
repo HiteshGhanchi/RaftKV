@@ -1,0 +1,10 @@
+{
+  "title": "An election that needs several tries",
+  "open": {
+    "seed": "3"
+  },
+  "step": 532,
+  "assert": "leader 2 and elected and term >= 3",
+  "first": "elected",
+  "caption": "The run's first leader, node 2, is only elected once terms have reached 3: every earlier election ended without a majority, and the candidates timed out and tried again in a new term."
+}

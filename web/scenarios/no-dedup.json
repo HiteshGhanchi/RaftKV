@@ -1,0 +1,12 @@
+{
+  "title": "A client retries",
+  "open": {
+    "seed": "1",
+    "mutation": "no-dedup"
+  },
+  "step": 22,
+  "assert": "kind client-retry",
+  "first": "kind client-retry",
+  "ends": "not linearizable",
+  "caption": "The run's first retry: a client got no useful answer and sends its request again. Without deduplication the cluster cannot tell a retry from a new request, so a write that already took effect can take effect again. This run's history fails the linearizability check; the History tab in Play shows its operations."
+}

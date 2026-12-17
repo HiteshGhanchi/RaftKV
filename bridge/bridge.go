@@ -124,6 +124,7 @@ func (b *Bridge) Do(r Request) (resp Response) {
 			}
 		}
 		return Response{Breaks: breakExprs(s), Errors: errs}
+	case "holds":
 	case "snapshot":
 	case "node":
 		return b.node(r.ID)
@@ -149,7 +150,18 @@ func (b *Bridge) Do(r Request) (resp Response) {
 	default:
 		return Response{Error: fmt.Sprintf("unknown op %q", r.Op)}
 	}
-	return Response{Snapshot: b.snapshot()}
+	out := Response{Snapshot: b.snapshot()}
+	// With expr, the answer also says whether it holds at the new step, so
+	// the step and the verdict always describe the same moment.
+	if r.Expr != "" {
+		p, err := debug.Parse(r.Expr)
+		if err != nil {
+			return Response{Error: fmt.Sprintf("expr: %v", err)}
+		}
+		h := p(s)
+		out.Holds = &h
+	}
+	return out
 }
 
 // Options turns an open request into harness options and checks them.

@@ -1,0 +1,10 @@
+<!-- title: Figure 8 -->
+<!-- description: Why a Raft leader may not commit an entry from an earlier term by counting replicas. -->
+<!-- theme: notebook -->
+<!-- draft: yes -->
+<!-- script: page-learn -->
+<h1>Figure 8</h1>
+<p class="draft-text">Your text: the situation in Figure 8 of the paper (§5.4.2), and why "stored on a majority" is not enough for an entry from an older term.</p>
+<div class="scenario" data-scenario="figure8"></div>
+<p class="draft-text">Your text: the fix (commit only current-term entries by counting; earlier ones become committed with them), and how this run differs from the same seed with correct code (the Compare tab in Play).</p>
+<p><a href="partitions.html">Next: partitions and stale reads</a></p>

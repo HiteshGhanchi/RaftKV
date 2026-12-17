@@ -38,6 +38,7 @@ export interface Request {
   start?: string;
   count?: number;
   repros?: string[];
+  expr?: string; // forward, back, goto, snapshot, holds: a condition to evaluate at the resulting step
 }
 
 export interface Response {
@@ -60,6 +61,7 @@ export interface Response {
   diff?: Diff; // diff: the open run against correct code
   history?: HistoryInfo; // history: the run's client operations
   viz?: string; // viz: Porcupine's HTML view of the history
+  holds?: boolean; // holds: whether expr is true at the current step
 }
 
 export interface HistoryInfo {

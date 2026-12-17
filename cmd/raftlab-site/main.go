@@ -57,6 +57,7 @@ type Config struct {
 	Out     string
 	Engine  string // shown in the footer
 	Results string // the results/ directory, for *.tmpl.html pages
+	Drafts  bool   // also build pages marked <!-- draft: yes -->
 }
 
 // navItems is the top bar in order. Pages that do not exist yet are left out.
@@ -82,7 +83,8 @@ type pageData struct {
 // Report is what a build produced.
 type Report struct {
 	Pages     int
-	GzipBytes int // HTML, CSS and JS, each file gzipped at level 9
+	Scenarios map[string]bool // the scenarios the built pages use
+	GzipBytes int             // HTML, CSS and JS, each file gzipped at level 9
 }
 
 func main() {
@@ -92,6 +94,7 @@ func main() {
 	flag.StringVar(&c.Out, "out", "site", "output directory")
 	flag.StringVar(&c.Engine, "engine", "dev", "engine id shown in the footer (a git commit)")
 	flag.StringVar(&c.Results, "results", "results", "the results/ directory the engineering page is generated from")
+	flag.BoolVar(&c.Drafts, "drafts", false, "also build draft pages (Learn pages whose text is not written yet)")
 	serve := flag.String("serve", "", "after building, serve the site on this address, for example :8080")
 	static := flag.Bool("static", false, "with -serve: serve -out as it is, without building (for testing a built or downloaded site)")
 	gen := flag.Bool("gen-challenges", false, "write web/challenges/*.json from harness/testdata/schedules and results/bugzoo.json (run from the repo root), then exit")
@@ -148,6 +151,9 @@ func Build(c Config) (Report, error) {
 	var pages []string
 	err = filepath.WalkDir(pagesDir, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".html") {
+			if draft, err := isDraft(p); err != nil || (draft && !c.Drafts) {
+				return err
+			}
 			rel, _ := filepath.Rel(pagesDir, p)
 			pages = append(pages, filepath.ToSlash(rel))
 		}
@@ -164,9 +170,18 @@ func Build(c Config) (Report, error) {
 		}
 		exists[outName(p)] = true
 	}
+	scenarios, err := bridge.ReadScenarios(filepath.Join(c.Web, "scenarios"))
+	if err != nil {
+		return r, err
+	}
+	byName := map[string]bridge.Scenario{}
+	for _, s := range scenarios {
+		byName[s.Name] = s
+	}
+	r.Scenarios = map[string]bool{}
 	scripted := false
 	for _, p := range pages {
-		d, err := writePage(c, layout, p, exists)
+		d, err := writePage(c, layout, p, exists, byName, r.Scenarios)
 		if err != nil {
 			return r, fmt.Errorf("%s: %w", p, err)
 		}
@@ -242,7 +257,7 @@ func outName(page string) string {
 
 var frontMatter = regexp.MustCompile(`^<!--\s*(\w+):\s*(.*?)\s*-->$`)
 
-func writePage(c Config, layout *template.Template, page string, exists map[string]bool) (pageData, error) {
+func writePage(c Config, layout *template.Template, page string, exists map[string]bool, scenarios map[string]bridge.Scenario, used map[string]bool) (pageData, error) {
 	src, err := os.ReadFile(filepath.Join(c.Web, "pages", filepath.FromSlash(page)))
 	if err != nil {
 		return pageData{}, err
@@ -250,6 +265,7 @@ func writePage(c Config, layout *template.Template, page string, exists map[stri
 	d := pageData{Engine: c.Engine, Source: Source}
 	fail := func(err error) (pageData, error) { return d, err }
 	d.Root = strings.Repeat("../", strings.Count(page, "/"))
+	draft := false
 	lines := strings.Split(string(src), "\n")
 	body := 0
 	for ; body < len(lines); body++ {
@@ -264,6 +280,11 @@ func writePage(c Config, layout *template.Template, page string, exists map[stri
 			d.Description = m[2]
 		case "script":
 			d.Script = m[2]
+		case "draft":
+			if m[2] != "yes" {
+				return fail(fmt.Errorf("draft %q: write <!-- draft: yes -->, or remove the line", m[2]))
+			}
+			draft = true
 		case "theme":
 			if m[2] != "notebook" && m[2] != "lab" {
 				return fail(fmt.Errorf("theme %q: want notebook or lab", m[2]))
@@ -281,6 +302,16 @@ func writePage(c Config, layout *template.Template, page string, exists map[stri
 		if content, err = renderTemplate(c.Results, c.Engine, page, content); err != nil {
 			return fail(err)
 		}
+	}
+	content, names, err := expandScenarios(content, d.Root, scenarios)
+	if err != nil {
+		return fail(err)
+	}
+	for _, n := range names {
+		used[n] = true
+	}
+	if draftText.MatchString(content) && !draft {
+		return fail(errors.New(`still has a class="draft-text" slot; write the text, or mark the page <!-- draft: yes -->`))
 	}
 	d.Content = template.HTML(content)
 	page = outName(page)

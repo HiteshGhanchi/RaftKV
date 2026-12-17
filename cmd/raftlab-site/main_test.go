@@ -15,7 +15,7 @@ func fakeWeb(t *testing.T) (web, wasm string) {
 	t.Helper()
 	dir := t.TempDir()
 	web = filepath.Join(dir, "web")
-	for _, sub := range []string{"pages", "styles", "challenges"} {
+	for _, sub := range []string{"pages", "styles", "challenges", "scenarios"} {
 		if err := copyTree(filepath.Join("..", "..", "web", sub), filepath.Join(web, sub)); err != nil {
 			t.Fatal(err)
 		}
@@ -25,6 +25,8 @@ func fakeWeb(t *testing.T) (web, wasm string) {
 	}
 	script := regexp.MustCompile(`<!--\s*script:\s*(\S+)\s*-->`)
 	pages, _ := filepath.Glob(filepath.Join(web, "pages", "*.html"))
+	sub, _ := filepath.Glob(filepath.Join(web, "pages", "*", "*.html"))
+	pages = append(pages, sub...)
 	for _, p := range pages {
 		b, _ := os.ReadFile(p)
 		for _, m := range script.FindAllStringSubmatch(string(b), -1) {

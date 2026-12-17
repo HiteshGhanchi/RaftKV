@@ -1,0 +1,10 @@
+{
+  "title": "A leader cut off by a partition",
+  "open": {
+    "seed": "6"
+  },
+  "step": 5104,
+  "assert": "leader 1 and leader 2 and cut 1",
+  "first": "leader 1 and leader 2",
+  "caption": "Node 1 is cut off from the others and still believes it leads. Node 2 has just won a newer term. Only node 2 can commit anything: node 1 cannot reach a majority."
+}
