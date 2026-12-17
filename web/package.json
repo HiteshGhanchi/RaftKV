@@ -1,0 +1,11 @@
+{
+  "name": "raftlab-web",
+  "private": true,
+  "description": "Browser front end for raftlab. Only the TypeScript compiler is used, at build time; nothing from npm is shipped to visitors.",
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist', {recursive: true, force: true})\" && tsc -p tsconfig.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.check.json"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

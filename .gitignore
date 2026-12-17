@@ -1,5 +1,8 @@
 # Build output
 /bin/
+/site/
+/web/node_modules/
+/web/dist/
 *.test
 *.out
 

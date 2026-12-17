@@ -1,0 +1,13 @@
+<!-- title: Home -->
+<!-- description: A Raft key-value store running in a deterministic simulator, in your browser. -->
+<h1>raftlab</h1>
+<p>raftlab is a Raft key-value store written in Go, tested inside a deterministic simulator that
+injects crashes, partitions, pauses and slow networks. This site runs the same simulator, compiled to
+WebAssembly, in your browser.</p>
+<p>A run is fixed by its seed: the same seed gives the same events, in the same order, with the same
+result, here and in the test suite. CI checks that the browser build and the native build produce
+identical trace hashes.</p>
+<ul class="actions">
+<li><a class="button" href="play.html#seed=1">Run seed 1 with correct code</a></li>
+<li><a class="button" href="play.html#seed=151&amp;mutation=commit-prev-term">Watch a deliberate bug break safety (seed 151)</a></li>
+</ul>

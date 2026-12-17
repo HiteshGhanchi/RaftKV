@@ -1,0 +1,134 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// fakeWeb copies the real web/ pages, layout and styles into a temp dir and
+// adds stand-ins for the compiled scripts and the engine, so the generator
+// can be tested without Node or a wasm build.
+func fakeWeb(t *testing.T) (web, wasm string) {
+	t.Helper()
+	dir := t.TempDir()
+	web = filepath.Join(dir, "web")
+	for _, sub := range []string{"pages", "styles"} {
+		if err := copyTree(filepath.Join("..", "..", "web", sub), filepath.Join(web, sub)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := copyFile(filepath.Join("..", "..", "web", "layout.html"), filepath.Join(web, "layout.html")); err != nil {
+		t.Fatal(err)
+	}
+	script := regexp.MustCompile(`<!--\s*script:\s*(\S+)\s*-->`)
+	pages, _ := filepath.Glob(filepath.Join(web, "pages", "*.html"))
+	for _, p := range pages {
+		b, _ := os.ReadFile(p)
+		for _, m := range script.FindAllStringSubmatch(string(b), -1) {
+			write(t, filepath.Join(web, "dist", "js", m[1]+".js"), "// stand-in\n")
+		}
+	}
+	wasm = filepath.Join(dir, "wasm")
+	write(t, filepath.Join(wasm, "raftlab.wasm"), "\x00asm")
+	write(t, filepath.Join(wasm, "wasm_exec.js"), "// stand-in\n")
+	return web, wasm
+}
+
+func write(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The real pages build, every internal link resolves, and they fit the budget.
+func TestSite_InternalLinksResolve(t *testing.T) {
+	web, wasm := fakeWeb(t)
+	out := filepath.Join(t.TempDir(), "site")
+	r, err := Build(Config{Web: web, Wasm: wasm, Out: out, Engine: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Pages < 3 {
+		t.Fatalf("built %d pages, want at least index, play and about", r.Pages)
+	}
+	play, _ := os.ReadFile(filepath.Join(out, "play.html"))
+	for _, want := range []string{`<title>Play · raftlab</title>`, `<a href="play.html" aria-current="page">Play</a>`, `src="js/page-play.js"`, `Engine test`} {
+		if !strings.Contains(string(play), want) {
+			t.Errorf("play.html lacks %q", want)
+		}
+	}
+	if strings.Contains(string(play), "Challenges") {
+		t.Error("the nav links to a page that does not exist yet")
+	}
+}
+
+func TestSite_BrokenLinkFails(t *testing.T) {
+	web, wasm := fakeWeb(t)
+	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href=\"missing.html\">x</a>\n")
+	_, err := Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")})
+	if err == nil || !strings.Contains(err.Error(), `"missing.html" not found`) {
+		t.Fatalf("err = %v, want a broken-link error", err)
+	}
+	// A colon in the fragment does not make a link external.
+	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href='gone.html#t=1:2'>x</a>\n")
+	_, err = Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")})
+	if err == nil || !strings.Contains(err.Error(), `"gone.html#t=1:2" not found`) {
+		t.Fatalf("err = %v, want a broken-link error", err)
+	}
+	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href=\"/play.html\">x</a>\n")
+	_, err = Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")})
+	if err == nil || !strings.Contains(err.Error(), "absolute") {
+		t.Fatalf("err = %v, want an absolute-link error", err)
+	}
+}
+
+func TestSite_Budget(t *testing.T) {
+	web, wasm := fakeWeb(t)
+	// Random-looking text does not compress, so this alone exceeds the budget.
+	var b strings.Builder
+	x := uint32(1)
+	for b.Len() < 2*Budget {
+		x = x*1664525 + 1013904223
+		b.WriteByte("abcdefghijklmnopqrstuvwxyz0123456789"[x>>27])
+	}
+	write(t, filepath.Join(web, "dist", "js", "big.js"), b.String())
+	_, err := Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")})
+	if err == nil || !strings.Contains(err.Error(), "budget") {
+		t.Fatalf("err = %v, want a budget error", err)
+	}
+}
+
+// The generator only empties directories it wrote itself.
+func TestSite_RefusesToDeleteOtherDirectories(t *testing.T) {
+	web, wasm := fakeWeb(t)
+	out := t.TempDir()
+	write(t, filepath.Join(out, "precious.txt"), "keep me")
+	if _, err := Build(Config{Web: web, Wasm: wasm, Out: out}); err == nil {
+		t.Fatal("built into a directory it did not create")
+	}
+	if _, err := os.Stat(filepath.Join(out, "precious.txt")); err != nil {
+		t.Fatal("deleted a file it did not write")
+	}
+}
+
+func TestSite_MissingHeaderFails(t *testing.T) {
+	web, wasm := fakeWeb(t)
+	write(t, filepath.Join(web, "pages", "extra.html"), "<p>no headers</p>\n")
+	if _, err := Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")}); err == nil {
+		t.Fatal("built a page without a title")
+	}
+}
+
+func TestSite_ScriptedPagesNeedTheEngine(t *testing.T) {
+	web, _ := fakeWeb(t)
+	if _, err := Build(Config{Web: web, Out: filepath.Join(t.TempDir(), "site")}); err == nil {
+		t.Fatal("built pages that run the engine without the engine")
+	}
+}

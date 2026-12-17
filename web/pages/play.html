@@ -1,0 +1,52 @@
+<!-- title: Play -->
+<!-- description: Open any seed, step forward and back, and watch the state of every node. -->
+<!-- script: page-play -->
+<h1>Play a run</h1>
+<form id="open" class="open">
+<label>Seed <input id="seed" name="seed" inputmode="numeric" autocomplete="off" size="8" required></label>
+<label>Code <select id="mutation" name="mutation" aria-describedby="rule"><option value="">correct</option></select></label>
+<button type="submit">Open</button>
+</form>
+<p id="rule" class="note"></p>
+<p id="engine-status" role="status">Loading the engine…</p>
+<p id="outcome"></p>
+
+<div id="controls" class="controls" hidden>
+<div role="group" aria-label="Playback">
+<button type="button" id="b-start" aria-keyshortcuts="Home">⏮ Start</button>
+<button type="button" id="b-back" aria-keyshortcuts="ArrowLeft">◀ Back</button>
+<button type="button" id="b-play" aria-keyshortcuts="Space">▶ Play</button>
+<button type="button" id="b-step" aria-keyshortcuts="ArrowRight">Step ▶</button>
+<button type="button" id="b-fwd10" aria-keyshortcuts="Shift+ArrowRight">+10 ▶▶</button>
+<button type="button" id="b-violation" aria-keyshortcuts="v">Jump to violation</button>
+<button type="button" id="b-end">End ⏭</button>
+<label>Speed <select id="speed">
+<option value="0.01">0.01×</option>
+<option value="0.05" selected>0.05×</option>
+<option value="0.2">0.2×</option>
+<option value="1">1×</option>
+</select></label>
+</div>
+<label class="scrub">Position <input type="range" id="scrub" min="0" max="0" value="0"></label>
+<p id="position" tabindex="-1"></p>
+<p class="note">Keys: Space play or pause, → step, ← back, Shift with an arrow for 10 steps, v jump to the violation.</p>
+</div>
+
+<h2 id="nodes-title">Nodes</h2>
+<p class="note">Role: L leader, C candidate, F follower. Log tail: index:term, and · marks a no-op.</p>
+<div class="table-wrap" role="region" aria-labelledby="nodes-title" tabindex="0">
+<table class="nodes">
+<caption class="visually-hidden">Nodes at the cursor</caption>
+<thead><tr>
+<th scope="col">Node</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Term</th>
+<th scope="col">Voted for</th><th scope="col">Leader</th><th scope="col">Commit</th><th scope="col">Applied</th>
+<th scope="col">Last index</th><th scope="col">Snapshot</th><th scope="col">Log tail</th>
+</tr></thead>
+<tbody id="nodes-body"></tbody>
+</table>
+</div>
+
+<h2>Events of the last step</h2>
+<ul id="last-events" class="events"></ul>
+<div id="announce" class="visually-hidden" aria-live="polite"></div>
+<noscript><p>This page needs JavaScript and WebAssembly to run the simulator.</p></noscript>

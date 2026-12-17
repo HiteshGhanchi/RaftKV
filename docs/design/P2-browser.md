@@ -1,6 +1,9 @@
 # P2 design: Raftlab in the browser
 
-Status: **approved by the owner on 2026-12-09** (all decisions as recommended; see `docs/DECISIONS.md`). The
+Status: **approved by the owner on 2026-12-09** (all decisions as recommended; see `docs/DECISIONS.md`).
+Progress: **M1 done** (`bridge/`, `cmd/raftlab-wasm`, the parity check in CI, `results/wasm.json`,
+the checker-timeout test under wasm). **M2 done** (`web/` with `tsc`, worker and engine client,
+`cmd/raftlab-site`, `play.html` with the Nodes table and transport controls, CI `site`). The
 facts below come from scratch programs run against a copy of the repository outside the tree
 (nothing was committed). M1 turns each of these programs into a command in the repo with a file in
 `results/`. Until then, none of these numbers goes into the README.
@@ -207,8 +210,13 @@ page (TS, main thread)  --postMessage(obj)-->  worker.ts  --raftlabCall(JSON)-->
 - **Watchdog.** The page times every request and terminates and respawns the worker after 15 s (an
   arbitrary bound). It then reopens the session from its link and explains what happened. Reason:
   Porcupine's timeout uses `time.After` and goroutines, and js/wasm has no preemption, so a
-  CPU-bound check probably cannot be interrupted from inside. That is reasoned from the code, not
-  tested; M1 tests it with a deliberately hard history.
+  CPU-bound check cannot be interrupted reliably from inside. Tested in M1 (2026-12-17, Go 1.22.2,
+  Node v22.17.1, while a mutation run loaded the CPU) with a deliberately hard history: 16
+  concurrent appends to one key, then a read no order can produce. Natively the verdict came back
+  "inconclusive (checker timed out)" within 5 ms of the limit (100 ms, 500 ms, 2 s, 5 s). Under
+  wasm it came back after 1.97 s for a 100 ms limit, 2.12 s for 500 ms and 2.04 s for 2 s, and for
+  a 5 s limit it had not returned after 10 minutes, when it was stopped. The select that waits for
+  the timer only runs when the checking goroutine happens to yield, so the watchdog is required.
 - **No wall clock in Go.** All wall-clock timing (speed numbers, the watchdog) happens in JS with
   `performance.now()`.
 
@@ -220,7 +228,7 @@ about 104 days, and a run lasts 6 s. Seeds, trace hashes and the engine id are *
 | op | Request fields | Response | Cost |
 |---|---|---|---|
 | `version` | none | `{api, engine, go}` | none |
-| `open` | `{seed:"151", mutation:"commit-prev-term", faults:"seed"\|"manual"}` or `{repro:{…}}` or `{link:"…"}` | `run` (nodes, duration, settle, end, options summary, engine-mismatch flag, shadow-run summary: property, violation step and time, verdict, hash, markers) + `snapshot` | one full shadow run |
+| `open` | `{seed:"151", mutation:"commit-prev-term", faults:"seed"\|"manual"}` or `{repro:"<repro file text>"}` or `{link:"…"}` | `run` (nodes, duration, settle, end, options summary, engine-mismatch flag, shadow-run summary: property, violation step and time, verdict, hash, markers) + `snapshot` | one full shadow run |
 | `forward` | `{n}` | snapshot | n steps |
 | `until` | `{t}` | snapshot; runs every event with `At ≤ t`, without overshooting (for animation) | events up to t |
 | `goto` / `gotoTime` | `{step}` / `{t}` | snapshot | re-execution when going backwards |
@@ -234,7 +242,7 @@ about 104 days, and a run lasts 6 s. Seeds, trace hashes and the engine id are *
 | `viz` | none | Porcupine HTML (string) | one verbose check |
 | `link` / `repro` | none | `{fragment, chars}` / repro JSON for download | none |
 | `check` | `{challenge, schedule}` | `{mutated:{property,…}, correct:{…}, solved}` | 2 runs |
-| `parity` | `{start, n, repros:[…]}` | one line per run: `seed hash steps property verdict` | n runs |
+| `parity` | `{start, count, repros:["<repro file text>", …]}` (at most 10,000 runs) | one line per run: `seed hash steps property verdict` | n runs |
 
 Snapshot (abbreviated):
 
@@ -250,6 +258,12 @@ Snapshot (abbreviated):
  "faults":{"injected":13,"schedule":[{"at":126720706,"kind":"crash","node":2,"dur":365852151}]}}
 ```
 
+- Repros travel as the text of the repro file and are parsed in Go, so their `uint64` seeds never
+  pass through a JavaScript number. Repros are untrusted (they come from links): `bridge.Validate`
+  bounds nodes, clients, run time (60 s), tick (≥ 1 ms), rates and the fault schedule (200 faults,
+  nodes in range, times in order) before anything runs, and a request that panics closes the run.
+- A `Progress` failure is found only when the run finishes, after its last step, so the shadow
+  result gives it no violation step.
 - The JSON shapes are explicit DTO structs in `bridge/api.go`. Harness types are not marshalled
   directly, so the contract only changes on purpose.
 - A golden file (`bridge/testdata/snapshot-*.json`) pins the contract. The TS build type-checks the
@@ -400,11 +414,11 @@ seeds move.
 - ROADMAP rule 3 gains `web/challenges/` and `web/scenarios/`: when seeds move, their tests fail and
   the files get regenerated.
 
-### CI (`.github/workflows/site.yml`)
+### CI (`wasm` job in `.github/workflows/ci.yml` from M1; site jobs in `.github/workflows/site.yml` from M2)
 
 | Job | Steps | Runs on |
 |---|---|---|
-| `wasm` | `GOOS=js GOARCH=wasm go vet ./bridge ./cmd/raftlab-wasm`; build with `-trimpath -ldflags "-X raftlab/bridge.Engine=$GITHUB_SHA"`; fail if gzip -9 is over 1.2 MB; upload the artifact | Go 1.22 and stable |
+| `wasm` | `GOOS=js GOARCH=wasm go vet ./bridge ./cmd/raftlab-wasm`; build with `-trimpath -ldflags "-X raftlab/bridge.Engine=<first 7 characters of the commit>"`; fail if gzip -9 is over 1.2 MB on Go 1.22, the toolchain the site is built with (newer Go gives identical runs but a larger file: Go 1.27.5 gave 1,450,719 bytes gzipped and 58/58 identical parity lines, measured 2026-12-17); upload the artifact | Go 1.22 and stable |
 | `parity` | Native `go run ./cmd/raftlab-wasm -parity -seeds 200 -corpus harness/testdata/schedules` vs `node web/test/parity.mjs site/raftlab.wasm` (the deployed artifact), then `diff`. `wasm_exec.js` comes from `lib/wasm` or `misc/wasm` | Go 1.22 and stable |
 | `site` | `npm ci`; `npx tsc -p web` (including the golden-snapshot type check); `go run ./cmd/raftlab-site -results results -out site/`; budget check (HTML+CSS+JS ≤ 200 KB gzip); internal-link check | Every push |
 | `browser` | Playwright (Chromium): page smoke tests (no console errors), browser parity on 20 seeds, share-link round trip, challenge solved with the reference, keyboard-only flow, a 390×844 viewport with no horizontal scroll. Uploads speed measurements as an artifact | Every push |
@@ -495,7 +509,7 @@ package with its native driver, the accessors, the `-link` CLI and challenge gen
 | Pages may not gzip a large `.wasm` (4.0 MB raw) | Check with `curl -I -H 'Accept-Encoding: gzip'` at the first deploy. Fallback: ship `raftlab.wasm.gz`, decompress with `DecompressionStream('gzip')` in the worker, then `WebAssembly.instantiate` |
 | wasm budget headroom is about 80 KB (1.117 MB against 1.2 MB) | CI fails on overrun. Levers: `-s -w` (about −23 KB), `CompressionStream` for links (about −46 KB), TinyGo later (untested) |
 | Browser and phone speed unknown; `back` near the end of a run is about 124 ms p99 on the laptop (estimate) | Coalescing; measured in M6 with throttling; keyframe preview (W4 b) if the 200 ms threshold is crossed |
-| Porcupine's timeout probably cannot fire inside wasm | Watchdog terminates the worker; tested in M1 |
+| Porcupine's timeout cannot be relied on inside wasm (measured in M1: once more than 10 minutes late) | Watchdog terminates the worker |
 | `uint64` precision in JS | Strings everywhere (test 10) |
 | Shared links break when P3 moves seeds | Engine id and `expect` in the link; banner with the replay command for the old commit (W13) |
 | Clicked faults at the same instant reorder events | `Now()+1ns` rule (measured), tests 3–5 |

@@ -1,0 +1,14 @@
+{
+  // Page code: native ES modules, loaded with <script type="module">.
+  // Imports name the emitted file ("./engine.js") because no bundler rewrites them.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "rootDir": "src",
+    "outDir": "dist/js"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/worker.ts", "src/*.check.ts"]
+}

@@ -63,9 +63,16 @@ type Response struct {
 
 // Version describes the engine.
 type Version struct {
-	API    int    `json:"api"`
-	Engine string `json:"engine"`
-	Go     string `json:"go"`
+	API       int        `json:"api"`
+	Engine    string     `json:"engine"`
+	Go        string     `json:"go"`
+	Mutations []Mutation `json:"mutations"` // every mutation open accepts
+}
+
+// Mutation is one deliberate bug the engine can switch on.
+type Mutation struct {
+	Name string `json:"name"`
+	Rule string `json:"rule"` // the rule of the protocol it breaks
 }
 
 // Run describes the opened run. Its Result fields come from a "shadow" run of

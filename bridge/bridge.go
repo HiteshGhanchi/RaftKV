@@ -61,7 +61,11 @@ func (b *Bridge) Do(r Request) (resp Response) {
 		}
 	}()
 	if r.Op == "version" {
-		return Response{Version: &Version{API: API, Engine: Engine, Go: runtime.Version()}}
+		v := &Version{API: API, Engine: Engine, Go: runtime.Version()}
+		for _, m := range mutation.All {
+			v.Mutations = append(v.Mutations, Mutation{Name: m.Name, Rule: m.Rule})
+		}
+		return Response{Version: v}
 	}
 	if r.Op == "open" {
 		return b.open(r)

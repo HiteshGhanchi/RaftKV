@@ -1,0 +1,14 @@
+{
+  // The worker is a classic script (importScripts loads Go's wasm_exec.js),
+  // so it is compiled on its own, with no imports or exports.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "moduleDetection": "legacy",
+    "lib": ["es2022", "webworker"],
+    "rootDir": "src",
+    "outDir": "dist/js"
+  },
+  "files": ["src/worker.ts"]
+}

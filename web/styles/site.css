@@ -1,0 +1,84 @@
+/* raftlab site. Plain CSS, no framework. Colours meet WCAG AA on both themes;
+   role is also shown by a letter, never by colour alone. */
+:root {
+  color-scheme: light dark;
+  --bg: #fdfdfc;
+  --fg: #1d1f21;
+  --muted: #555b61;
+  --line: #d5d8dc;
+  --accent: #1a5fb4;
+  --leader: #e3f1e5;
+  --candidate: #fff3d6;
+  --down: #eceef0;
+  --bad: #a51d2d;
+  --focus: #1a5fb4;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17191b;
+    --fg: #e6e8ea;
+    --muted: #a6adb4;
+    --line: #3a3f44;
+    --accent: #78aeed;
+    --leader: #1f3a25;
+    --candidate: #3d3215;
+    --down: #26292c;
+    --bad: #f28b82;
+    --focus: #78aeed;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--bg); padding: .5rem; z-index: 1; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+
+.top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem;
+  padding: .75rem 1.25rem; border-bottom: 1px solid var(--line);
+}
+.brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--fg); }
+.top ul { display: flex; flex-wrap: wrap; gap: .25rem 1rem; list-style: none; margin: 0; padding: 0; }
+.top a[aria-current="page"] { font-weight: 600; text-decoration: none; color: var(--fg); }
+main { max-width: 72rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+footer { border-top: 1px solid var(--line); padding: .75rem 1.25rem; color: var(--muted); font-size: .9rem; }
+
+button, .button, select, input {
+  font: inherit; min-height: 2rem; /* at least 24 px targets (WCAG 2.5.8) */
+}
+button, .button {
+  display: inline-block; padding: .3rem .75rem; border: 1px solid var(--line); border-radius: .35rem;
+  background: var(--bg); color: var(--fg); cursor: pointer; text-decoration: none;
+}
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+.actions { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .75rem; }
+
+.open { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.note { color: var(--muted); font-size: .9rem; margin: .25rem 0; }
+#engine-status.error { color: var(--bad); }
+.controls [role="group"] { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .75rem 0 .5rem; }
+.scrub { display: flex; gap: .75rem; align-items: center; }
+.scrub input { flex: 1; }
+#position { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.table-wrap { overflow-x: auto; }
+table.nodes { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.nodes caption { text-align: left; color: var(--muted); font-size: .9rem; padding-bottom: .4rem; }
+.nodes th, .nodes td { border-bottom: 1px solid var(--line); padding: .35rem .5rem; text-align: left; white-space: nowrap; }
+.nodes td:last-child { white-space: normal; font-family: ui-monospace, monospace; font-size: .85rem; }
+.nodes tr.role-leader { background: var(--leader); }
+.nodes tr.role-candidate { background: var(--candidate); }
+.nodes tr.down { background: var(--down); color: var(--muted); }
+.events { font-family: ui-monospace, monospace; font-size: .85rem; padding-left: 1.25rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

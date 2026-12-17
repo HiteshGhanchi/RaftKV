@@ -235,23 +235,40 @@ func TestBridge_NodeAndEvents(t *testing.T) {
 	}
 }
 
-// The snapshot's JSON shape is pinned: the page's TypeScript types are
-// checked against the same file. Regenerate with UPDATE_GOLDEN=1 after a deliberate change.
+// The JSON shapes are pinned: the page's TypeScript types are checked against
+// the same files (web/src/golden.check.ts), so a field renamed on either side
+// fails a build. Regenerate with UPDATE_GOLDEN=1 after a deliberate change.
 func TestBridge_GoldenSnapshot(t *testing.T) {
 	b := New()
-	mustOK(t, b, `{"op":"open","seed":"151","mutation":"commit-prev-term"}`)
-	got := b.Handle([]byte(`{"op":"goto","step":1500}`))
+	open := b.Handle([]byte(`{"op":"open","seed":"151","mutation":"commit-prev-term"}`))
+	mid := b.Handle([]byte(`{"op":"goto","step":1500}`))
+	mustOK(t, b, `{"op":"breaks","set":["violation"]}`)
+	end := b.Handle([]byte(`{"op":"continue"}`))
+	var ver Response
+	_ = json.Unmarshal(b.Handle([]byte(`{"op":"version"}`)), &ver)
+	ver.Version.Go = "go1.x" // differs between toolchains; only the shape matters
+	version, _ := json.Marshal(ver)
+	for name, got := range map[string][]byte{
+		"snapshot-151-1500.json": mid,
+		"open-151.json":          open,
+		"violation-151.json":     end,
+		"version.json":           version,
+	} {
+		checkGolden(t, "testdata/"+name, got)
+	}
+}
+
+func checkGolden(t *testing.T, path string, got []byte) {
+	t.Helper()
 	var pretty strings.Builder
 	var v any
-	_ = json.Unmarshal(got, &v)
+	if err := json.Unmarshal(got, &v); err != nil {
+		t.Fatal(err)
+	}
 	enc := json.NewEncoder(&pretty)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
-	path := "testdata/snapshot-151-1500.json"
 	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.MkdirAll("testdata", 0o755); err != nil {
-			t.Fatal(err)
-		}
 		if err := os.WriteFile(path, []byte(pretty.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -261,7 +278,7 @@ func TestBridge_GoldenSnapshot(t *testing.T) {
 		t.Fatalf("%v (run with UPDATE_GOLDEN=1 to create it)", err)
 	}
 	if pretty.String() != string(want) {
-		t.Fatalf("snapshot JSON changed; if deliberate, bump API if needed and rerun with UPDATE_GOLDEN=1")
+		t.Fatalf("%s changed; if deliberate, bump API if needed and rerun with UPDATE_GOLDEN=1", path)
 	}
 }
 
@@ -343,5 +360,13 @@ func TestBridge_UntilEndIsDone(t *testing.T) {
 	s := mustOK(t, b, `{"op":"until","t":`+strconv.FormatInt(r.Run.End, 10)+`}`)
 	if s.Snapshot.State != "done" || s.Snapshot.Step != r.Run.Result.Steps {
 		t.Fatalf("until the end: state %s step %d, want done at step %d", s.Snapshot.State, s.Snapshot.Step, r.Run.Result.Steps)
+	}
+}
+
+// The version lists every mutation, so the page can offer them by name.
+func TestBridge_VersionListsMutations(t *testing.T) {
+	r := mustOK(t, New(), `{"op":"version"}`)
+	if len(r.Version.Mutations) != len(mutation.All) || r.Version.Mutations[0].Name != "commit-prev-term" || r.Version.Mutations[0].Rule == "" {
+		t.Fatalf("mutations %+v", r.Version.Mutations)
 	}
 }

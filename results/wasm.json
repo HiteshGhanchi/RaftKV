@@ -1,0 +1,15 @@
+{
+  "command": "scripts/wasm.sh 50",
+  "engine": "f24b49a",
+  "go": "go1.22.2",
+  "node": "v22.17.1",
+  "cpus": 16,
+  "load_avg_1m_at_end": 5.1474609375,
+  "wasm_bytes": 3823579,
+  "wasm_gzip9_bytes": 1060991,
+  "parity_runs": 58,
+  "parity_identical": true,
+  "native_seconds": 0.453,
+  "wasm_node_seconds": 2.035,
+  "note": "Both timings cover the same runs (seeds plus corpus) and include process start-up; wasm also includes instantiation. Speeds depend on machine load (see load_avg_1m_at_end)."
+}

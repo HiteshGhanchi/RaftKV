@@ -64,6 +64,8 @@ build or test.
 | Swarm-testing variant | `./bin/raftlab-chaos -bugzoo -swarm -seeds 3000 -out results/bugzoo-swarm.json` |
 | Shrink one failing seed | `./bin/raftlab-chaos -seed N -mutation NAME -shrink -save r.json` |
 | Re-shrink the regression corpus | `./bin/raftlab-chaos -shrink-zoo results/bugzoo.json -out results/shrink.json` |
+| Browser build: size, native/wasm parity, timings (needs Node) | `./scripts/wasm.sh 50` (writes `results/wasm.json`) |
+| Build and preview the site (needs Node) | `(cd web && npm ci && npm run build) && go run ./cmd/raftlab-site -serve :8080` |
 | Debugger | `./bin/raftlab-debug -seed N [-mutation NAME]` or `-repro FILE`; type `help` |
 | Diff correct vs mutated | `./bin/raftlab-debug -seed N -diff NAME` |
 | Debugger transcripts for all bugs | `./scripts/transcripts.sh` |
@@ -78,7 +80,7 @@ Measurement tools: `./bin/raftlab-chaos -overhead -seeds 500` (tracing cost) and
 ## 3. Rules this project follows
 
 1. **Determinism.** Code on the simulated path (`raft/`, `peer/`, `kv/`, `storage/`, `sim/`,
-   `harness/`, `debug/`) uses no wall clock, no global random generator, no goroutines and no map
+   `harness/`, `debug/`, `bridge/`) uses no wall clock, no global random generator, no goroutines and no map
    iteration that affects behaviour. `TestSim_SameSeedSameTrace`, `TestSameSeedReplaysExactly`,
    `TestTrace_SinkDoesNotChangeExecution` and `TestSchedule_RecordThenReplayIsIdentical` guard this.
 2. **Evidence only.** Every number in the README or docs comes from a file in `results/` produced
@@ -112,7 +114,7 @@ Measurement tools: `./bin/raftlab-chaos -overhead -seeds 500` (tracing cost) and
 | P8.2a swarm testing | built and measured, not the default | `docs/BUGZOO.md` |
 | **P8.1 automatic mutation testing** (`raft/`) | **done** | `docs/MUTANTS.md`, section 5 |
 | P8.1 for `storage/` and `kv/` | in progress | section 5 |
-| **P2 browser site** | design approved 2026-12-09, M1 next | `docs/design/P2-browser.md` |
+| **P2 browser site** | M1 done (JSON bridge, wasm build, native/wasm parity in CI); M2 done (TypeScript worker and engine client, site generator, play page with Nodes table); M3 next | `docs/design/P2-browser.md` |
 | Ownership exercises (re-implement four core functions) | not started | `docs/BUILD_GUIDE.md` steps 6–8, `docs/OWNERSHIP.md` |
 
 History of how each part was built, with problems and fixes: `docs/JOURNAL.md`.

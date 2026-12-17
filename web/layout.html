@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · raftlab</title>
+<meta name="description" content="{{.Description}}">
+<link rel="stylesheet" href="{{.Root}}styles/site.css">
+{{- if .Script}}
+<script type="module" src="{{.Root}}js/{{.Script}}.js"></script>
+{{- end}}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="{{.Root}}index.html">raftlab</a>
+<nav aria-label="Site">
+<ul>
+{{- range .Nav}}
+<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>
+{{- end}}
+</ul>
+</nav>
+</header>
+<main id="main">
+{{.Content}}
+</main>
+<footer>
+<p>Engine {{.Engine}} · <a href="{{.Source}}">Source</a></p>
+</footer>
+</body>
+</html>

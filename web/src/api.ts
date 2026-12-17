@@ -1,0 +1,183 @@
+// The bridge protocol (bridge/api.go, protocol API 1), mirrored in TypeScript.
+// Seeds, trace hashes and the engine id are strings: JavaScript numbers are
+// exact only up to 2^53. Times are integer nanoseconds of virtual time.
+// golden.check.ts type-checks bridge/testdata/snapshot-*.json against these
+// types, so a change on the Go side that this file misses fails the build.
+
+export const API = 1;
+
+export interface Request {
+  op: string;
+  // open
+  seed?: string;
+  mutation?: string;
+  swarm?: boolean;
+  faults?: "seed" | "manual";
+  repro?: string; // the text of a repro file
+  // forward, back
+  n?: number;
+  // goto
+  step?: number;
+  // until, gotoTime
+  t?: number;
+  // breaks
+  set?: string[];
+  // node
+  id?: number;
+  // events
+  from?: number;
+  limit?: number;
+  kinds?: string[];
+  // parity
+  start?: string;
+  count?: number;
+  repros?: string[];
+}
+
+export interface Response {
+  api: number;
+  error?: string;
+  version?: Version;
+  run?: Run;
+  snapshot?: Snapshot;
+  hit?: string;
+  breaks?: string[];
+  errors?: string[];
+  node?: NodeLog;
+  events?: Events;
+  result?: Result;
+  parity?: string[];
+}
+
+export interface Version {
+  api: number;
+  engine: string;
+  go: string;
+  mutations: Mutation[];
+}
+
+export interface Mutation {
+  name: string;
+  rule: string;
+}
+
+export interface Run {
+  seed: string;
+  mutations: string;
+  manual: boolean;
+  nodes: number;
+  clients: number;
+  duration: number;
+  settle: number;
+  end: number;
+  result: Result;
+}
+
+export interface Result {
+  property: string;
+  violation?: string;
+  violationAt?: number;
+  violationStep?: number;
+  linearizability: string;
+  steps: number;
+  traceHash: string;
+  ops: number;
+  completed: number;
+  leaders: number;
+  faults: number;
+}
+
+export interface Snapshot {
+  step: number;
+  t: number;
+  state: string; // "running", "done" or "violation"
+  violation?: string;
+  nodes: Node[];
+  inflight: Message[];
+  last: Event[];
+  faults: FaultsState;
+}
+
+export interface Node {
+  id: number;
+  up: boolean;
+  pausedUntil: number;
+  role: string; // "Leader", "Candidate", "Follower", or "" when down
+  term: number;
+  vote: number;
+  lead: number;
+  commit: number;
+  applied: number;
+  last: number;
+  snap: number;
+  logLen: number;
+  logTail: LogEntry[];
+}
+
+export interface LogEntry {
+  i: number;
+  t: number;
+  noop?: boolean;
+  size: number;
+}
+
+export interface NodeLog {
+  id: number;
+  log: LogEntry[];
+}
+
+export interface Message {
+  id: number;
+  from: number;
+  to: number;
+  sent: number;
+  arrive: number;
+  desc: string;
+}
+
+export interface Event {
+  step: number;
+  t: number;
+  kind: string;
+  node?: number;
+  peer?: number;
+  detail?: string;
+  attrs?: Record<string, number>;
+}
+
+export interface Events {
+  from: number;
+  total: number;
+  events: Event[];
+}
+
+export interface FaultsState {
+  injected: number;
+  schedule: Fault[];
+}
+
+export interface Fault {
+  at: number;
+  kind: string;
+  node?: number;
+  peer?: number;
+  side?: number[];
+  other?: number[];
+  dur?: number;
+}
+
+// Messages between the page and the worker. The worker answers every request
+// with the same id: first "started" when it begins to run (the watchdog times
+// it from then), then the response. A goto or gotoTime that a newer one
+// replaced before it ran is answered with superseded set and no response.
+export interface WorkerRequest {
+  id: number;
+  req: Request;
+}
+
+export type WorkerReply =
+  | { id: number; started: true }
+  | { id: number; res: Response; ms: number }
+  | { id: number; superseded: true }
+  | { id: -1; ready: true; ms: number }
+  | { id: -1; fatal: string };

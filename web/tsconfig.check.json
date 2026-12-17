@@ -1,0 +1,12 @@
+{
+  // Type-checks the Go golden snapshot against api.ts; emits nothing.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "lib": ["es2022"],
+    "noEmit": true
+  },
+  "files": ["src/golden.check.ts"]
+}

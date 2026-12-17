@@ -1,0 +1,115 @@
+{
+  "api": 1,
+  "run": {
+    "clients": 4,
+    "duration": 4000000000,
+    "end": 6000000000,
+    "manual": false,
+    "mutations": "commit-prev-term",
+    "nodes": 3,
+    "result": {
+      "completed": 21,
+      "faults": 28,
+      "leaders": 6,
+      "linearizability": "not checked (run stopped at violation)",
+      "ops": 25,
+      "property": "LeaderCompleteness",
+      "steps": 3391,
+      "traceHash": "5197525005926346324",
+      "violation": "LeaderCompleteness: new leader 2 (term 14) lacks applied entry 29 (term 2)",
+      "violationAt": 4006205604,
+      "violationStep": 3391
+    },
+    "seed": "151",
+    "settle": 2000000000
+  },
+  "snapshot": {
+    "faults": {
+      "injected": 0,
+      "schedule": []
+    },
+    "inflight": [],
+    "last": [
+      {
+        "attrs": {
+          "last": 0,
+          "term": 0
+        },
+        "kind": "start",
+        "node": 1,
+        "step": 0,
+        "t": 0
+      },
+      {
+        "attrs": {
+          "last": 0,
+          "term": 0
+        },
+        "kind": "start",
+        "node": 2,
+        "step": 0,
+        "t": 0
+      },
+      {
+        "attrs": {
+          "last": 0,
+          "term": 0
+        },
+        "kind": "start",
+        "node": 3,
+        "step": 0,
+        "t": 0
+      }
+    ],
+    "nodes": [
+      {
+        "applied": 0,
+        "commit": 0,
+        "id": 1,
+        "last": 0,
+        "lead": 0,
+        "logLen": 0,
+        "logTail": [],
+        "pausedUntil": 0,
+        "role": "Follower",
+        "snap": 0,
+        "term": 0,
+        "up": true,
+        "vote": 0
+      },
+      {
+        "applied": 0,
+        "commit": 0,
+        "id": 2,
+        "last": 0,
+        "lead": 0,
+        "logLen": 0,
+        "logTail": [],
+        "pausedUntil": 0,
+        "role": "Follower",
+        "snap": 0,
+        "term": 0,
+        "up": true,
+        "vote": 0
+      },
+      {
+        "applied": 0,
+        "commit": 0,
+        "id": 3,
+        "last": 0,
+        "lead": 0,
+        "logLen": 0,
+        "logTail": [],
+        "pausedUntil": 0,
+        "role": "Follower",
+        "snap": 0,
+        "term": 0,
+        "up": true,
+        "vote": 0
+      }
+    ],
+    "state": "running",
+    "step": 0,
+    "t": 0
+  }
+}
