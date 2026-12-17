@@ -1,0 +1,95 @@
+[
+  {
+    "name": "commit-prev-term",
+    "rule": "Figure 2 Leaders rule 4 / §5.4.2: only commit entries from the current term by counting",
+    "difficulty": "Random faults caught it in 7 of 3000 seeds (bug zoo, default options).",
+    "caught": 7,
+    "seeds": 3000,
+    "kinds": [
+      "crash",
+      "oneway",
+      "partition",
+      "pause",
+      "slow"
+    ]
+  },
+  {
+    "name": "skip-up-to-date-check",
+    "rule": "RequestVote receiver rule 2 / §5.4.1: candidate's log must be at least as up-to-date",
+    "difficulty": "Random faults caught it in 2601 of 3000 seeds (bug zoo, default options). This challenge's network never drops or duplicates messages, so only your faults can break it.",
+    "caught": 2601,
+    "seeds": 3000,
+    "kinds": [
+      "oneway"
+    ]
+  },
+  {
+    "name": "forget-vote",
+    "rule": "Figure 2 persistent state: votedFor must survive restarts",
+    "difficulty": "Random faults caught it in 3 of 3000 seeds (bug zoo, default options).",
+    "caught": 3,
+    "seeds": 3000,
+    "kinds": [
+      "crash",
+      "pause",
+      "slow"
+    ]
+  },
+  {
+    "name": "apply-before-commit",
+    "rule": "All Servers rule 1: apply only entries up to commitIndex",
+    "difficulty": "Random faults caught it in 2361 of 3000 seeds (bug zoo, default options).",
+    "caught": 2361,
+    "seeds": 3000,
+    "kinds": [
+      "oneway",
+      "pause",
+      "slow"
+    ]
+  },
+  {
+    "name": "stale-read",
+    "rule": "Thesis §6.4: a leader must confirm it is still leader before serving a read",
+    "difficulty": "Random faults caught it in 55 of 3000 seeds (bug zoo, default options).",
+    "caught": 55,
+    "seeds": 3000,
+    "kinds": [
+      "partition"
+    ]
+  },
+  {
+    "name": "accept-stale-term",
+    "rule": "AppendEntries receiver rule 1: reply false if term \u003c currentTerm",
+    "difficulty": "Random faults caught it in 40 of 3000 seeds (bug zoo, default options).",
+    "caught": 40,
+    "seeds": 3000,
+    "kinds": [
+      "crash",
+      "oneway",
+      "partition",
+      "pause",
+      "slow"
+    ]
+  },
+  {
+    "name": "skip-fsync",
+    "rule": "Figure 2: persist state before responding to RPCs",
+    "difficulty": "Random faults caught it in 860 of 3000 seeds (bug zoo, default options).",
+    "caught": 860,
+    "seeds": 3000,
+    "kinds": [
+      "crash",
+      "partition"
+    ]
+  },
+  {
+    "name": "no-dedup",
+    "rule": "Thesis §6.3: retried commands must take effect exactly once",
+    "difficulty": "Random faults caught it in 2413 of 3000 seeds (bug zoo, default options). This challenge's network never drops or duplicates messages, so only your faults can break it.",
+    "caught": 2413,
+    "seeds": 3000,
+    "kinds": [
+      "partition"
+    ]
+  }
+]

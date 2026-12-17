@@ -1,0 +1,35 @@
+{
+  "name": "apply-before-commit",
+  "rule": "All Servers rule 1: apply only entries up to commitIndex",
+  "start": "{\n  \"repro_version\": 1,\n  \"expect\": \"\",\n  \"note\": \"bug-zoo challenge apply-before-commit: add faults until a safety property breaks\",\n  \"options\": {\n    \"Seed\": 1,\n    \"Nodes\": 5,\n    \"Clients\": 4,\n    \"Keys\": 3,\n    \"Duration\": 2500000000,\n    \"Settle\": 1000000000,\n    \"Net\": {\n      \"MinDelay\": 1000000,\n      \"MaxDelay\": 15000000,\n      \"DropRate\": 0.01,\n      \"DupRate\": 0.02\n    },\n    \"Faults\": {\n      \"Crash\": true,\n      \"Partition\": true,\n      \"OneWay\": true,\n      \"Pause\": true,\n      \"Slow\": true,\n      \"Interval\": 150000000,\n      \"ClockSkew\": 0.2,\n      \"LeaderBias\": 0.5\n    },\n    \"Mutations\": \"apply-before-commit\",\n    \"Tick\": 10000000,\n    \"ElectionTick\": 10,\n    \"SnapshotEvery\": 40,\n    \"MaxEntriesPerMsg\": 64,\n    \"CheckQuorum\": true,\n    \"ClientTimeout\": 50000000,\n    \"CheckTimeout\": 20000000000,\n    \"TraceLog\": false,\n    \"Schedule\": {\n      \"faults\": null\n    }\n  }\n}\n",
+  "caught": 2361,
+  "seeds": 3000,
+  "difficulty": "Random faults caught it in 2361 of 3000 seeds (bug zoo, default options).",
+  "reference": [
+    {
+      "at": 713863185,
+      "kind": "slow",
+      "dur": 166105863
+    },
+    {
+      "at": 2258500002,
+      "kind": "oneway",
+      "node": 5,
+      "peer": 3,
+      "dur": 578226488
+    },
+    {
+      "at": 2409383270,
+      "kind": "pause",
+      "node": 5,
+      "dur": 392666607
+    }
+  ],
+  "referenceProperty": "StateMachineSafety",
+  "kinds": [
+    "oneway",
+    "pause",
+    "slow"
+  ],
+  "source": "the shrunk corpus repro harness/testdata/schedules/apply-before-commit.json"
+}

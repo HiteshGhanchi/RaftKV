@@ -1,0 +1,27 @@
+{
+  "name": "stale-read",
+  "rule": "Thesis §6.4: a leader must confirm it is still leader before serving a read",
+  "start": "{\n  \"repro_version\": 1,\n  \"expect\": \"\",\n  \"note\": \"bug-zoo challenge stale-read: add faults until a safety property breaks\",\n  \"options\": {\n    \"Seed\": 35,\n    \"Nodes\": 3,\n    \"Clients\": 3,\n    \"Keys\": 3,\n    \"Duration\": 1100000000,\n    \"Settle\": 1000000000,\n    \"Net\": {\n      \"MinDelay\": 1000000,\n      \"MaxDelay\": 15000000,\n      \"DropRate\": 0.05,\n      \"DupRate\": 0.02\n    },\n    \"Faults\": {\n      \"Crash\": true,\n      \"Partition\": true,\n      \"OneWay\": true,\n      \"Pause\": true,\n      \"Slow\": true,\n      \"Interval\": 150000000,\n      \"ClockSkew\": 0.2,\n      \"LeaderBias\": 0.5\n    },\n    \"Mutations\": \"stale-read\",\n    \"Tick\": 10000000,\n    \"ElectionTick\": 10,\n    \"SnapshotEvery\": 0,\n    \"MaxEntriesPerMsg\": 64,\n    \"CheckQuorum\": false,\n    \"ClientTimeout\": 50000000,\n    \"CheckTimeout\": 20000000000,\n    \"TraceLog\": false,\n    \"Schedule\": {\n      \"faults\": null\n    }\n  }\n}\n",
+  "caught": 55,
+  "seeds": 3000,
+  "difficulty": "Random faults caught it in 55 of 3000 seeds (bug zoo, default options).",
+  "reference": [
+    {
+      "at": 788441012,
+      "kind": "partition",
+      "side": [
+        3
+      ],
+      "other": [
+        2,
+        1
+      ],
+      "dur": 332316248
+    }
+  ],
+  "referenceProperty": "Linearizability",
+  "kinds": [
+    "partition"
+  ],
+  "source": "the shrunk corpus repro harness/testdata/schedules/stale-read.json"
+}

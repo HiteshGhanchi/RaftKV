@@ -74,6 +74,8 @@ type Response struct {
 	// HistoryFrom is set by a fault edit before the cursor: the run was
 	// re-executed to the same virtual time, and differs from this time on (ns).
 	HistoryFrom *int64 `json:"historyFrom,omitempty"`
+	// Verdict answers the check op: does the open run solve its challenge?
+	Verdict *Verdict `json:"verdict,omitempty"`
 }
 
 // LinkInfo is a share link fragment (without '#').

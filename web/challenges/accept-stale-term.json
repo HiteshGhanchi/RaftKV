@@ -1,0 +1,173 @@
+{
+  "name": "accept-stale-term",
+  "rule": "AppendEntries receiver rule 1: reply false if term \u003c currentTerm",
+  "start": "{\n  \"repro_version\": 1,\n  \"expect\": \"\",\n  \"note\": \"bug-zoo challenge accept-stale-term: add faults until a safety property breaks\",\n  \"options\": {\n    \"Seed\": 28,\n    \"Nodes\": 5,\n    \"Clients\": 4,\n    \"Keys\": 3,\n    \"Duration\": 4000000000,\n    \"Settle\": 1000000000,\n    \"Net\": {\n      \"MinDelay\": 1000000,\n      \"MaxDelay\": 15000000,\n      \"DropRate\": 0.15,\n      \"DupRate\": 0.02\n    },\n    \"Faults\": {\n      \"Crash\": true,\n      \"Partition\": true,\n      \"OneWay\": true,\n      \"Pause\": true,\n      \"Slow\": true,\n      \"Interval\": 150000000,\n      \"ClockSkew\": 0.2,\n      \"LeaderBias\": 0.5\n    },\n    \"Mutations\": \"accept-stale-term\",\n    \"Tick\": 10000000,\n    \"ElectionTick\": 10,\n    \"SnapshotEvery\": 10,\n    \"MaxEntriesPerMsg\": 64,\n    \"CheckQuorum\": true,\n    \"ClientTimeout\": 250000000,\n    \"CheckTimeout\": 20000000000,\n    \"TraceLog\": false,\n    \"Schedule\": {\n      \"faults\": null\n    }\n  }\n}\n",
+  "caught": 40,
+  "seeds": 3000,
+  "difficulty": "Random faults caught it in 40 of 3000 seeds (bug zoo, default options).",
+  "reference": [
+    {
+      "at": 100842247,
+      "kind": "oneway",
+      "node": 1,
+      "peer": 5,
+      "dur": 816226863
+    },
+    {
+      "at": 257886442,
+      "kind": "slow",
+      "dur": 518534397
+    },
+    {
+      "at": 796481376,
+      "kind": "oneway",
+      "node": 5,
+      "peer": 4,
+      "dur": 500420956
+    },
+    {
+      "at": 888744058,
+      "kind": "pause",
+      "node": 3,
+      "dur": 314013678
+    },
+    {
+      "at": 1087375801,
+      "kind": "partition",
+      "side": [
+        1
+      ],
+      "other": [
+        3,
+        2,
+        5,
+        4
+      ],
+      "dur": 486984612
+    },
+    {
+      "at": 1375324807,
+      "kind": "pause",
+      "node": 5,
+      "dur": 187905858
+    },
+    {
+      "at": 1765093979,
+      "kind": "slow",
+      "dur": 283048096
+    },
+    {
+      "at": 1954629559,
+      "kind": "partition",
+      "side": [
+        4,
+        3,
+        5
+      ],
+      "other": [
+        2,
+        1
+      ],
+      "dur": 249635248
+    },
+    {
+      "at": 2128654177,
+      "kind": "partition",
+      "side": [
+        4,
+        5
+      ],
+      "other": [
+        2,
+        3,
+        1
+      ],
+      "dur": 943203928
+    },
+    {
+      "at": 2314210245,
+      "kind": "slow",
+      "dur": 314698445
+    },
+    {
+      "at": 2484920871,
+      "kind": "partition",
+      "side": [
+        1,
+        2
+      ],
+      "other": [
+        4,
+        3,
+        5
+      ],
+      "dur": 337106261
+    },
+    {
+      "at": 2594332377,
+      "kind": "crash",
+      "node": 3,
+      "dur": 256452342
+    },
+    {
+      "at": 2734027426,
+      "kind": "pause",
+      "node": 5,
+      "dur": 321092896
+    },
+    {
+      "at": 2938322694,
+      "kind": "slow",
+      "dur": 448360167
+    },
+    {
+      "at": 3043350854,
+      "kind": "partition",
+      "side": [
+        4
+      ],
+      "other": [
+        3,
+        1,
+        5,
+        2
+      ],
+      "dur": 393155405
+    },
+    {
+      "at": 3226896784,
+      "kind": "pause",
+      "node": 1,
+      "dur": 154710431
+    },
+    {
+      "at": 3324324245,
+      "kind": "oneway",
+      "node": 1,
+      "peer": 4,
+      "dur": 402906549
+    },
+    {
+      "at": 3452090670,
+      "kind": "oneway",
+      "node": 3,
+      "peer": 4,
+      "dur": 588007292
+    },
+    {
+      "at": 3574634967,
+      "kind": "pause",
+      "node": 4,
+      "dur": 123635410
+    }
+  ],
+  "referenceProperty": "StateMachineSafety",
+  "kinds": [
+    "crash",
+    "oneway",
+    "partition",
+    "pause",
+    "slow"
+  ],
+  "source": "the shrunk corpus repro harness/testdata/schedules/accept-stale-term.json"
+}

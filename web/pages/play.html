@@ -15,6 +15,19 @@
 <p id="engine-status" role="status">Loading the engine…</p>
 <p id="outcome"></p>
 
+<section id="challenge" class="challenge" aria-labelledby="challenge-title" hidden>
+<h2 id="challenge-title">Challenge</h2>
+<p id="challenge-rule"></p>
+<p id="challenge-difficulty" class="note"></p>
+<p>Add faults with the buttons under the timeline until a safety property or linearizability
+breaks, then check. The same schedule must pass with correct code.</p>
+<p><button type="button" id="c-check">Check my schedule</button>
+<button type="button" id="c-hint">Show a hint</button>
+<a href="challenges.html">All challenges</a></p>
+<p id="c-verdict" role="status"></p>
+<ol id="c-hints" class="hints" aria-live="polite"></ol>
+</section>
+
 <div id="controls" class="play-grid" hidden>
 <section class="instrument bench" aria-label="Run position and playback">
 <p id="position" class="readout" tabindex="-1" aria-describedby="position-sub"></p>

@@ -1,0 +1,22 @@
+{
+  "name": "skip-up-to-date-check",
+  "rule": "RequestVote receiver rule 2 / §5.4.1: candidate's log must be at least as up-to-date",
+  "start": "{\n  \"repro_version\": 1,\n  \"expect\": \"\",\n  \"note\": \"bug-zoo challenge skip-up-to-date-check: add faults until a safety property breaks\",\n  \"options\": {\n    \"Seed\": 1,\n    \"Nodes\": 5,\n    \"Clients\": 1,\n    \"Keys\": 3,\n    \"Duration\": 4000000000,\n    \"Settle\": 1000000000,\n    \"Net\": {\n      \"MinDelay\": 1000000,\n      \"MaxDelay\": 15000000,\n      \"DropRate\": 0,\n      \"DupRate\": 0\n    },\n    \"Faults\": {\n      \"Crash\": true,\n      \"Partition\": true,\n      \"OneWay\": true,\n      \"Pause\": true,\n      \"Slow\": true,\n      \"Interval\": 150000000,\n      \"ClockSkew\": 0,\n      \"LeaderBias\": 0.5\n    },\n    \"Mutations\": \"skip-up-to-date-check\",\n    \"Tick\": 10000000,\n    \"ElectionTick\": 10,\n    \"SnapshotEvery\": 40,\n    \"MaxEntriesPerMsg\": 64,\n    \"CheckQuorum\": true,\n    \"ClientTimeout\": 50000000,\n    \"CheckTimeout\": 20000000000,\n    \"TraceLog\": false,\n    \"Schedule\": {\n      \"faults\": null\n    }\n  }\n}\n",
+  "caught": 2601,
+  "seeds": 3000,
+  "difficulty": "Random faults caught it in 2601 of 3000 seeds (bug zoo, default options). This challenge's network never drops or duplicates messages, so only your faults can break it.",
+  "reference": [
+    {
+      "at": 2258500002,
+      "kind": "oneway",
+      "node": 5,
+      "peer": 3,
+      "dur": 578226488
+    }
+  ],
+  "referenceProperty": "LeaderCompleteness",
+  "kinds": [
+    "oneway"
+  ],
+  "source": "the shrunk corpus repro harness/testdata/schedules/skip-up-to-date-check.json"
+}

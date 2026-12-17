@@ -306,6 +306,21 @@ ol.plan { list-style: none; padding: 0; margin: 0; max-height: 26rem; overflow-y
 label.stack { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.75rem 0; color: var(--muted); }
 label.stack input { font: 0.85rem var(--mono); padding: 0.4rem; background: var(--panel); color: var(--text); border: 1px solid var(--control); border-radius: var(--radius); }
 
+/* ---------------------------------------------------------------- challenges */
+ol.cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
+.card { border: 1px solid var(--line); border-left: 3px solid var(--fault); border-radius: var(--radius); padding: 0.9rem 1rem; background: var(--panel); }
+.card.solved { border-left-color: var(--live); }
+.card h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.card p { margin: 0.4rem 0; }
+.card-status { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
+.card.solved .card-status { color: var(--live); }
+.challenge { margin: 1rem 0; padding: 0.75rem 1rem; border: 1px solid var(--fault); border-radius: var(--radius); background: var(--fault-soft); }
+.challenge h2 { margin: 0 0 0.4rem; font-size: 1.15rem; }
+.challenge p { margin: 0.4rem 0; }
+#c-verdict { font-family: var(--mono); }
+#c-verdict.passes { color: var(--live); }
+ol.hints { margin: 0.5rem 0 0; padding-left: 1.4rem; }
+
 /* Notebook pages read like notes: serif body text on Learn pages. */
 :root[data-theme-lock="notebook"] main { font-family: var(--serif); font-size: 1.06rem; line-height: 1.65; }
 

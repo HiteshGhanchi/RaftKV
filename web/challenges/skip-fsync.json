@@ -1,0 +1,46 @@
+{
+  "name": "skip-fsync",
+  "rule": "Figure 2: persist state before responding to RPCs",
+  "start": "{\n  \"repro_version\": 1,\n  \"expect\": \"\",\n  \"note\": \"bug-zoo challenge skip-fsync: add faults until a safety property breaks\",\n  \"options\": {\n    \"Seed\": 3,\n    \"Nodes\": 3,\n    \"Clients\": 2,\n    \"Keys\": 3,\n    \"Duration\": 4000000000,\n    \"Settle\": 1000000000,\n    \"Net\": {\n      \"MinDelay\": 1000000,\n      \"MaxDelay\": 15000000,\n      \"DropRate\": 0.05,\n      \"DupRate\": 0.02\n    },\n    \"Faults\": {\n      \"Crash\": true,\n      \"Partition\": true,\n      \"OneWay\": true,\n      \"Pause\": true,\n      \"Slow\": true,\n      \"Interval\": 50000000,\n      \"ClockSkew\": 0,\n      \"LeaderBias\": 0.5\n    },\n    \"Mutations\": \"skip-fsync\",\n    \"Tick\": 10000000,\n    \"ElectionTick\": 10,\n    \"SnapshotEvery\": 40,\n    \"MaxEntriesPerMsg\": 4,\n    \"CheckQuorum\": true,\n    \"ClientTimeout\": 50000000,\n    \"CheckTimeout\": 20000000000,\n    \"TraceLog\": false,\n    \"Schedule\": {\n      \"faults\": null\n    }\n  }\n}\n",
+  "caught": 860,
+  "seeds": 3000,
+  "difficulty": "Random faults caught it in 860 of 3000 seeds (bug zoo, default options).",
+  "reference": [
+    {
+      "at": 2138298208,
+      "kind": "partition",
+      "side": [
+        2,
+        3
+      ],
+      "other": [
+        1
+      ],
+      "dur": 616797720
+    },
+    {
+      "at": 2345216801,
+      "kind": "crash",
+      "node": 3,
+      "dur": 252180796
+    },
+    {
+      "at": 2530852268,
+      "kind": "partition",
+      "side": [
+        3
+      ],
+      "other": [
+        2,
+        1
+      ],
+      "dur": 979744661
+    }
+  ],
+  "referenceProperty": "LeaderCompleteness",
+  "kinds": [
+    "crash",
+    "partition"
+  ],
+  "source": "the shrunk corpus repro harness/testdata/schedules/skip-fsync.json"
+}

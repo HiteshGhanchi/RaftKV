@@ -15,7 +15,7 @@ func fakeWeb(t *testing.T) (web, wasm string) {
 	t.Helper()
 	dir := t.TempDir()
 	web = filepath.Join(dir, "web")
-	for _, sub := range []string{"pages", "styles"} {
+	for _, sub := range []string{"pages", "styles", "challenges"} {
 		if err := copyTree(filepath.Join("..", "..", "web", sub), filepath.Join(web, sub)); err != nil {
 			t.Fatal(err)
 		}
@@ -55,8 +55,13 @@ func TestSite_InternalLinksResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Pages < 3 {
-		t.Fatalf("built %d pages, want at least index, play and about", r.Pages)
+	if r.Pages < 4 {
+		t.Fatalf("built %d pages, want at least index, play, challenges and about", r.Pages)
+	}
+	for _, f := range []string{"challenges/index.json", "challenges/commit-prev-term.json"} {
+		if _, err := os.Stat(filepath.Join(out, f)); err != nil {
+			t.Errorf("the site lacks %s", f)
+		}
 	}
 	play, _ := os.ReadFile(filepath.Join(out, "play.html"))
 	for _, want := range []string{`<title>Play · raftlab</title>`, `<a href="play.html" aria-current="page">Play</a>`, `src="js/page-play.js"`, `Engine test`} {
@@ -64,7 +69,7 @@ func TestSite_InternalLinksResolve(t *testing.T) {
 			t.Errorf("play.html lacks %q", want)
 		}
 	}
-	if strings.Contains(string(play), "Challenges") {
+	if strings.Contains(string(play), "Learn") {
 		t.Error("the nav links to a page that does not exist yet")
 	}
 }

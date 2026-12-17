@@ -241,7 +241,7 @@ about 104 days, and a run lasts 6 s. Seeds, trace hashes and the engine id are *
 | `result` | none | shadow run's `Result` summary, client operations, annotations | cached |
 | `viz` | none | Porcupine HTML (string) | one verbose check |
 | `link` / `repro` | none | `{fragment, chars}` / repro JSON for download | none |
-| `check` | `{challenge, schedule}` | `{mutated:{property,…}, correct:{…}, solved}` | 2 runs |
+| `check` | none: judges the open run (built in M5 this way, so the page sends no schedule) | `verdict: {mutated, correct, solved, why}` | 2 runs |
 | `parity` | `{start, count, repros:["<repro file text>", …]}` (at most 10,000 runs) | one line per run: `seed hash steps property verdict` | n runs |
 
 Snapshot (abbreviated):
@@ -375,8 +375,14 @@ The fragment never reaches GitHub's servers, so a shared run is not visible in s
   broke.
 - **Progress** is kept in `localStorage`, with no cookies and no server. There is no leaderboard,
   because that would need a server.
-- **Hints** come in stages: the rule the mutation breaks (`mutation.Info.Rule`), then which fault
-  kinds the reference uses, then the reference schedule itself.
+- **Hints** come in stages. The rule the mutation breaks (`mutation.Info.Rule`) is shown from the
+  start, since it is the subject of the challenge; the hints are then which fault kinds the
+  reference uses, how many faults it has and what it breaks, and the reference schedule itself.
+- As built (M5): `bridge.GenerateChallenges` checks every definition while writing it (the start
+  passes, the reference solves it), and `TestChallenges_GeneratorMatchesFiles` fails when the
+  committed files drift from the corpus, `results/bugzoo.json` or the engine. `no-dedup`'s corpus
+  repro fails with no faults, so its reference is seed 1 on a lossless network, shrunk to one
+  partition.
 - **"Shrink my solution"** (`harness.Shrink` in the worker) is optional and comes later. Estimate:
   187 runs for `commit-prev-term` (`results/shrink.json`) at 45–90 ms each is 8–17 s.
 

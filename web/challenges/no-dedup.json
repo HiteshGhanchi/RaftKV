@@ -1,0 +1,29 @@
+{
+  "name": "no-dedup",
+  "rule": "Thesis §6.3: retried commands must take effect exactly once",
+  "start": "{\n  \"repro_version\": 1,\n  \"expect\": \"\",\n  \"note\": \"bug-zoo challenge no-dedup: add faults until a safety property breaks\",\n  \"options\": {\n    \"Seed\": 1,\n    \"Nodes\": 5,\n    \"Clients\": 2,\n    \"Keys\": 3,\n    \"Duration\": 4000000000,\n    \"Settle\": 1000000000,\n    \"Net\": {\n      \"MinDelay\": 1000000,\n      \"MaxDelay\": 15000000,\n      \"DropRate\": 0,\n      \"DupRate\": 0\n    },\n    \"Faults\": {\n      \"Crash\": true,\n      \"Partition\": true,\n      \"OneWay\": true,\n      \"Pause\": true,\n      \"Slow\": true,\n      \"Interval\": 150000000,\n      \"ClockSkew\": 0.2,\n      \"LeaderBias\": 0.5\n    },\n    \"Mutations\": \"no-dedup\",\n    \"Tick\": 10000000,\n    \"ElectionTick\": 10,\n    \"SnapshotEvery\": 40,\n    \"MaxEntriesPerMsg\": 64,\n    \"CheckQuorum\": true,\n    \"ClientTimeout\": 50000000,\n    \"CheckTimeout\": 20000000000,\n    \"TraceLog\": false,\n    \"Schedule\": {\n      \"faults\": null\n    }\n  }\n}\n",
+  "caught": 2413,
+  "seeds": 3000,
+  "difficulty": "Random faults caught it in 2413 of 3000 seeds (bug zoo, default options). This challenge's network never drops or duplicates messages, so only your faults can break it.",
+  "reference": [
+    {
+      "at": 3008298922,
+      "kind": "partition",
+      "side": [
+        1,
+        4,
+        2
+      ],
+      "other": [
+        3,
+        5
+      ],
+      "dur": 924771273
+    }
+  ],
+  "referenceProperty": "Linearizability",
+  "kinds": [
+    "partition"
+  ],
+  "source": "seed 1 with no message loss, shrunk by harness.Shrink"
+}

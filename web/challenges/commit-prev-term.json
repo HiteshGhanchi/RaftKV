@@ -1,0 +1,143 @@
+{
+  "name": "commit-prev-term",
+  "rule": "Figure 2 Leaders rule 4 / §5.4.2: only commit entries from the current term by counting",
+  "start": "{\n  \"repro_version\": 1,\n  \"expect\": \"\",\n  \"note\": \"bug-zoo challenge commit-prev-term: add faults until a safety property breaks\",\n  \"options\": {\n    \"Seed\": 151,\n    \"Nodes\": 3,\n    \"Clients\": 4,\n    \"Keys\": 3,\n    \"Duration\": 4000000000,\n    \"Settle\": 1000000000,\n    \"Net\": {\n      \"MinDelay\": 1000000,\n      \"MaxDelay\": 15000000,\n      \"DropRate\": 0.15,\n      \"DupRate\": 0.02\n    },\n    \"Faults\": {\n      \"Crash\": true,\n      \"Partition\": true,\n      \"OneWay\": true,\n      \"Pause\": true,\n      \"Slow\": true,\n      \"Interval\": 150000000,\n      \"ClockSkew\": 0.2,\n      \"LeaderBias\": 0.5\n    },\n    \"Mutations\": \"commit-prev-term\",\n    \"Tick\": 10000000,\n    \"ElectionTick\": 10,\n    \"SnapshotEvery\": 10,\n    \"MaxEntriesPerMsg\": 1,\n    \"CheckQuorum\": false,\n    \"ClientTimeout\": 50000000,\n    \"CheckTimeout\": 20000000000,\n    \"TraceLog\": false,\n    \"Schedule\": {\n      \"faults\": null\n    }\n  }\n}\n",
+  "caught": 7,
+  "seeds": 3000,
+  "difficulty": "Random faults caught it in 7 of 3000 seeds (bug zoo, default options).",
+  "reference": [
+    {
+      "at": 126720706,
+      "kind": "crash",
+      "node": 2,
+      "dur": 365852151
+    },
+    {
+      "at": 231295440,
+      "kind": "crash",
+      "node": 3,
+      "dur": 363065703
+    },
+    {
+      "at": 332350179,
+      "kind": "pause",
+      "node": 1,
+      "dur": 108880045
+    },
+    {
+      "at": 408874693,
+      "kind": "partition",
+      "side": [
+        3,
+        2
+      ],
+      "other": [
+        1
+      ],
+      "dur": 494281448
+    },
+    {
+      "at": 564154231,
+      "kind": "partition",
+      "side": [
+        2,
+        1
+      ],
+      "other": [
+        3
+      ],
+      "dur": 177668773
+    },
+    {
+      "at": 897675148,
+      "kind": "slow",
+      "dur": 541419965
+    },
+    {
+      "at": 1176424036,
+      "kind": "pause",
+      "node": 1,
+      "dur": 305777966
+    },
+    {
+      "at": 1364131521,
+      "kind": "crash",
+      "node": 1,
+      "dur": 662124696
+    },
+    {
+      "at": 2020206093,
+      "kind": "pause",
+      "node": 3,
+      "dur": 171263280
+    },
+    {
+      "at": 2103837996,
+      "kind": "pause",
+      "node": 3,
+      "dur": 137837957
+    },
+    {
+      "at": 2196840405,
+      "kind": "slow",
+      "dur": 503526266
+    },
+    {
+      "at": 2612643595,
+      "kind": "pause",
+      "node": 3,
+      "dur": 383235072
+    },
+    {
+      "at": 2732951169,
+      "kind": "partition",
+      "side": [
+        2
+      ],
+      "other": [
+        1,
+        3
+      ],
+      "dur": 880472154
+    },
+    {
+      "at": 2873146934,
+      "kind": "crash",
+      "node": 2,
+      "dur": 614138073
+    },
+    {
+      "at": 2997530439,
+      "kind": "pause",
+      "node": 1,
+      "dur": 308632391
+    },
+    {
+      "at": 3218010645,
+      "kind": "crash",
+      "node": 3,
+      "dur": 440812617
+    },
+    {
+      "at": 3604806441,
+      "kind": "slow",
+      "dur": 288247211
+    },
+    {
+      "at": 3832098914,
+      "kind": "oneway",
+      "node": 1,
+      "peer": 2,
+      "dur": 990281569
+    }
+  ],
+  "referenceProperty": "LeaderCompleteness",
+  "kinds": [
+    "crash",
+    "oneway",
+    "partition",
+    "pause",
+    "slow"
+  ],
+  "source": "the shrunk corpus repro harness/testdata/schedules/commit-prev-term.json"
+}

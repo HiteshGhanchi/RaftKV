@@ -36,6 +36,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"raftlab/bridge"
 )
 
 // Budget is the most the pages may weigh, gzipped: every .html, .css and .js
@@ -89,7 +91,24 @@ func main() {
 	flag.StringVar(&c.Out, "out", "site", "output directory")
 	flag.StringVar(&c.Engine, "engine", "dev", "engine id shown in the footer (a git commit)")
 	serve := flag.String("serve", "", "after building, serve the site on this address, for example :8080")
+	gen := flag.Bool("gen-challenges", false, "write web/challenges/*.json from harness/testdata/schedules and results/bugzoo.json (run from the repo root), then exit")
 	flag.Parse()
+
+	if *gen {
+		zoo, err := bridge.ReadZoo("results/bugzoo.json")
+		if err != nil {
+			log.Fatal(err)
+		}
+		cs, err := bridge.GenerateChallenges("harness/testdata/schedules", zoo)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := bridge.WriteChallenges(filepath.Join(c.Web, "challenges"), cs); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("wrote %d challenges to %s\n", len(cs), filepath.Join(c.Web, "challenges"))
+		return
+	}
 
 	r, err := Build(c)
 	if err != nil {
@@ -141,6 +160,9 @@ func Build(c Config) (Report, error) {
 	}
 	if err := copyTree(filepath.Join(c.Web, "styles"), filepath.Join(c.Out, "styles")); err != nil {
 		return r, err
+	}
+	if err := copyTree(filepath.Join(c.Web, "challenges"), filepath.Join(c.Out, "challenges")); err != nil {
+		return r, fmt.Errorf("%w (write them with: go run ./cmd/raftlab-site -gen-challenges)", err)
 	}
 	if err := copyTree(filepath.Join(c.Web, "dist", "js"), filepath.Join(c.Out, "js")); err != nil {
 		return r, fmt.Errorf("%w (build the TypeScript first: cd web && npm ci && npm run build)", err)

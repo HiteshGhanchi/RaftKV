@@ -1,0 +1,52 @@
+{
+  "name": "forget-vote",
+  "rule": "Figure 2 persistent state: votedFor must survive restarts",
+  "start": "{\n  \"repro_version\": 1,\n  \"expect\": \"\",\n  \"note\": \"bug-zoo challenge forget-vote: add faults until a safety property breaks\",\n  \"options\": {\n    \"Seed\": 179,\n    \"Nodes\": 3,\n    \"Clients\": 1,\n    \"Keys\": 3,\n    \"Duration\": 4000000000,\n    \"Settle\": 1000000000,\n    \"Net\": {\n      \"MinDelay\": 1000000,\n      \"MaxDelay\": 15000000,\n      \"DropRate\": 0,\n      \"DupRate\": 0.02\n    },\n    \"Faults\": {\n      \"Crash\": true,\n      \"Partition\": true,\n      \"OneWay\": true,\n      \"Pause\": true,\n      \"Slow\": true,\n      \"Interval\": 150000000,\n      \"ClockSkew\": 0.2,\n      \"LeaderBias\": 0.5\n    },\n    \"Mutations\": \"forget-vote\",\n    \"Tick\": 10000000,\n    \"ElectionTick\": 10,\n    \"SnapshotEvery\": 10,\n    \"MaxEntriesPerMsg\": 4,\n    \"CheckQuorum\": false,\n    \"ClientTimeout\": 250000000,\n    \"CheckTimeout\": 20000000000,\n    \"TraceLog\": false,\n    \"Schedule\": {\n      \"faults\": null\n    }\n  }\n}\n",
+  "caught": 3,
+  "seeds": 3000,
+  "difficulty": "Random faults caught it in 3 of 3000 seeds (bug zoo, default options).",
+  "reference": [
+    {
+      "at": 663681040,
+      "kind": "crash",
+      "node": 3,
+      "dur": 654107494
+    },
+    {
+      "at": 761407517,
+      "kind": "pause",
+      "node": 2,
+      "dur": 309852975
+    },
+    {
+      "at": 1241348111,
+      "kind": "crash",
+      "node": 1,
+      "dur": 700495795
+    },
+    {
+      "at": 1344013647,
+      "kind": "slow",
+      "dur": 128377342
+    },
+    {
+      "at": 1514832191,
+      "kind": "crash",
+      "node": 3,
+      "dur": 640438922
+    },
+    {
+      "at": 1849197827,
+      "kind": "crash",
+      "node": 2,
+      "dur": 340276452
+    }
+  ],
+  "referenceProperty": "ElectionSafety",
+  "kinds": [
+    "crash",
+    "pause",
+    "slow"
+  ],
+  "source": "the shrunk corpus repro harness/testdata/schedules/forget-vote.json"
+}

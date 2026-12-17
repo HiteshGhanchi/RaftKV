@@ -31,8 +31,9 @@ type Bridge struct {
 	// of the shadow run for a seed's own faults, or the options' schedule.
 	// Fault edits change a copy of it and reopen.
 	plan     *harness.Schedule
-	manual   bool // opened in Manual mode (no faults of its own)
-	readable bool // opened from a seed with default options and never edited
+	shadow   harness.Result // the shadow run of the open options
+	manual   bool           // opened in Manual mode (no faults of its own)
+	readable bool           // opened from a seed with default options and never edited
 }
 
 // New returns a bridge with no session open.
@@ -136,6 +137,8 @@ func (b *Bridge) Do(r Request) (resp Response) {
 		return b.link()
 	case "repro":
 		return b.repro()
+	case "check":
+		return b.check(r)
 	default:
 		return Response{Error: fmt.Sprintf("unknown op %q", r.Op)}
 	}
@@ -359,7 +362,7 @@ func (b *Bridge) load(o harness.Options, manual, readable bool) {
 	if b.s != nil {
 		breaks = breakExprs(b.s)
 	}
-	b.s, b.run, b.plan, b.manual, b.readable = debug.Open(o), run, plan, manual, readable
+	b.s, b.run, b.plan, b.manual, b.readable, b.shadow = debug.Open(o), run, plan, manual, readable, res
 	for _, e := range breaks {
 		_ = b.s.AddBreak(e) // they parsed before, so they parse again
 	}

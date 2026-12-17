@@ -2,6 +2,7 @@
 // the cursor and share the run (docs/design/P2-browser.md, M2–M4).
 
 import type { Event, Fault, Mutation, Node, Request, Response, Run, Snapshot } from "./api.js";
+import { type Challenge, fetchJSON, loadProgress, progressOf, saveProgress, validName } from "./challenge.js";
 import { ClusterView } from "./cluster.js";
 import { Engine, EngineReset } from "./engine.js";
 import { tabs } from "./tabs.js";
@@ -59,6 +60,14 @@ const ui = {
   sLink: $<HTMLInputElement>("s-link"),
   sCli: $<HTMLInputElement>("s-cli"),
   sStatus: $<HTMLParagraphElement>("s-status"),
+  challenge: $<HTMLElement>("challenge"),
+  cTitle: $<HTMLHeadingElement>("challenge-title"),
+  cRule: $<HTMLParagraphElement>("challenge-rule"),
+  cDifficulty: $<HTMLParagraphElement>("challenge-difficulty"),
+  cCheck: $<HTMLButtonElement>("c-check"),
+  cHint: $<HTMLButtonElement>("c-hint"),
+  cVerdict: $<HTMLParagraphElement>("c-verdict"),
+  cHints: $<HTMLOListElement>("c-hints"),
 };
 
 // ---------------------------------------------------------------- state
@@ -70,6 +79,7 @@ interface Params {
   mutation: string;
   faults: "seed" | "manual";
   link: string; // "r1=…" without the step, or ""
+  challenge: string; // a bug-zoo challenge name, or ""
 }
 
 let mutations: Mutation[] = []; // from the engine's version; read by readFragment
@@ -86,6 +96,14 @@ const engine = new Engine(new URL("./worker.js", import.meta.url), {
   onFatal: (msg) => setStatus(`The engine could not start: ${msg}`, true),
   onReset: (reason, op) => {
     stop();
+    // A challenge check is two runs' work; when it is too slow, the run is
+    // reopened (the engine restarted) and the panel says so, without using
+    // up the one automatic reopen.
+    if (op === "check" && run !== null) {
+      ui.cVerdict.textContent = "The check took too long in this browser, so the engine was restarted. Your schedule is kept; try Check again, or a shorter schedule.";
+      void open(params, snap?.step ?? 0, `${reason}. The run was reopened at the same step.`);
+      return;
+    }
     // A hung open would hang again: its shadow run is what took too long.
     // Anything else gets one automatic reopen at the same step.
     if (op === "open" || reopened || run === null) {
@@ -132,6 +150,7 @@ function readFragment(): Params {
     faults: f.get("faults") === "manual" ? "manual" : "seed",
     // The Go side checks the link; here it only has to be the r1 form.
     link: r1 !== null && /^[A-Za-z0-9_-]+$/.test(r1) ? `r1=${r1}` : "",
+    challenge: validName(f.get("challenge") ?? "") ? f.get("challenge")! : "",
   };
 }
 
@@ -141,6 +160,12 @@ function readStep(): number {
 }
 
 function sameParams(a: Params, b: Params): boolean {
+  if (a.challenge !== b.challenge) {
+    return false;
+  }
+  if (a.challenge !== "" && a.link === "" && b.link === "") {
+    return true; // the same unedited challenge (its seed comes from the definition)
+  }
   if (a.link !== "" || b.link !== "") {
     return a.link === b.link;
   }
@@ -153,8 +178,13 @@ function knownMutation(name: string): string {
 }
 
 function writeFragment(p: Params): void {
+  const challenge = p.challenge !== "" ? `challenge=${p.challenge}` : "";
   if (p.link !== "") {
-    history.replaceState(null, "", `#${p.link}`);
+    history.replaceState(null, "", `#${p.link}${challenge !== "" ? `&${challenge}` : ""}`);
+    return;
+  }
+  if (challenge !== "") {
+    history.replaceState(null, "", `#${challenge}`);
     return;
   }
   const f = new URLSearchParams({ seed: p.seed });
@@ -244,7 +274,8 @@ function changes(before: Snapshot | null, after: Snapshot): string[] {
 function renderOutcome(r: Run): void {
   const res = r.result;
   const what = r.mutations === "none" ? "correct code" : `the ${r.mutations} mutation`;
-  const faults = r.manual ? (r.edited ? "only the faults you added" : "no faults yet") : r.edited ? "a saved or edited fault schedule" : "the seed's own faults";
+  const any = r.plan.some((f) => f.kind !== "none" && f.kind !== "stop");
+  const faults = r.manual ? (any ? "only the faults you added" : "no faults yet") : r.edited ? "a saved or edited fault schedule" : "the seed's own faults";
   let text = `Seed ${r.seed}, ${r.nodes} nodes, ${r.clients} clients, ${what}, ${faults}. `;
   if (res.property === "") {
     text += `The full run passes every check in ${res.steps} steps (linearizability: ${res.linearizability}).`;
@@ -502,13 +533,16 @@ function faultFrom(b: HTMLButtonElement): Request {
 // bumps runGen; an edit that sees it change stops touching the page.
 let runGen = 0;
 let editing = false;
+let edits = 0; // counts edits, so a check answer for an older schedule is dropped
 
 async function editFaults(req: Request): Promise<void> {
-  if (opening || editing || run === null || snap === null) {
+  if (opening || editing || checking || run === null || snap === null) {
     return;
   }
   stop();
   editing = true;
+  edits++;
+  clearVerdict();
   const gen = runGen;
   try {
     const r = await engine.call(req);
@@ -562,6 +596,119 @@ for (const sel of [ui.fNode, ui.fFrom, ui.fTo]) {
     }
   });
 }
+
+// ---------------------------------------------------------------- challenge
+
+const challenges = new Map<string, Challenge>();
+let current: Challenge | null = null;
+
+async function loadChallenge(name: string): Promise<Challenge> {
+  const have = challenges.get(name);
+  if (have !== undefined) {
+    return have;
+  }
+  const c = await fetchJSON<Challenge>(`challenges/${name}.json`);
+  challenges.set(name, c);
+  return c;
+}
+
+function showChallenge(c: Challenge | null): void {
+  current = c;
+  ui.challenge.hidden = c === null;
+  if (c === null) {
+    return;
+  }
+  ui.cTitle.textContent = `Challenge: ${c.name}`;
+  ui.cRule.textContent = `The rule switched off: ${c.rule}`;
+  ui.cDifficulty.textContent = c.difficulty;
+  const p = progressOf(loadProgress(), c.name);
+  clearVerdict();
+  ui.cVerdict.textContent = p.solved !== undefined ? `You solved this one before (${p.property ?? "a safety property"} broke).` : "";
+  showHints(p.hints ?? 0);
+}
+
+// Hints in stages: the fault kinds the reference uses, then its size and
+// what it breaks, then the reference schedule itself.
+function showHints(n: number): void {
+  if (current === null) {
+    return;
+  }
+  const c = current;
+  const faults = c.reference.filter((f) => f.kind !== "stop");
+  const stages = [
+    `The reference solution uses these fault kinds: ${c.kinds.join(", ")}.`,
+    `It needs ${faults.length} fault${faults.length === 1 ? "" : "s"}, and the mutated cluster then breaks ${c.referenceProperty}.`,
+    `The reference schedule: ${faults.map((f) => `${seconds(f.at)} ${describeFault(f)}${f.dur !== undefined ? ` for ${seconds(f.dur)}` : ""}`).join("; ")}. (From ${c.source}.)`,
+  ];
+  ui.cHints.replaceChildren(
+    ...stages.slice(0, n).map((t) => {
+      const li = document.createElement("li");
+      li.textContent = t;
+      return li;
+    }),
+  );
+  ui.cHint.textContent = n >= stages.length ? "No more hints" : n === 0 ? "Show a hint" : "Show another hint";
+  // aria-disabled, not disabled: the button keeps keyboard focus.
+  ui.cHint.setAttribute("aria-disabled", String(n >= stages.length));
+}
+
+function clearVerdict(): void {
+  ui.cVerdict.textContent = "";
+  ui.cVerdict.classList.remove("passes");
+}
+
+ui.cHint.addEventListener("click", () => {
+  if (current === null) {
+    return;
+  }
+  if (ui.cHint.getAttribute("aria-disabled") === "true") {
+    return;
+  }
+  const n = Math.min(3, (progressOf(loadProgress(), current.name).hints ?? 0) + 1);
+  saveProgress(current.name, { hints: n });
+  showHints(n);
+});
+
+// Check: one more run (correct code) on the engine. Edits and opens wait for
+// it, and an answer for an older schedule or another run is dropped.
+let checking = false;
+
+ui.cCheck.addEventListener("click", async () => {
+  if (current === null || opening || editing || checking) {
+    return;
+  }
+  stop();
+  checking = true;
+  ui.cCheck.setAttribute("aria-disabled", "true");
+  const c = current;
+  const gen = runGen;
+  const edit = edits;
+  clearVerdict();
+  ui.cVerdict.textContent = "Checking: running the same schedule with correct code…";
+  try {
+    const r = await engine.call({ op: "check", repro: c.start });
+    if (gen !== runGen || edit !== edits || current !== c) {
+      return;
+    }
+    const v = r?.verdict;
+    if (v === undefined) {
+      ui.cVerdict.textContent = r?.error ?? "";
+      return;
+    }
+    ui.cVerdict.textContent = v.why;
+    ui.cVerdict.classList.toggle("passes", v.solved);
+    if (v.solved) {
+      saveProgress(c.name, { solved: new Date().toISOString().slice(0, 10), property: v.mutated.property });
+    }
+  } catch (e) {
+    if (!(e instanceof EngineReset)) {
+      ui.cVerdict.textContent = String(e);
+    } // a reset: onReset already wrote the message
+  } finally {
+    checking = false;
+    ui.cCheck.setAttribute("aria-disabled", "false");
+  }
+});
 
 // ---------------------------------------------------------------- share
 
@@ -695,10 +842,13 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
   setStatus(note !== "" ? note : `Opening seed ${p.seed}…`, note !== "");
   try {
     await engine.ready();
+    const ch = p.challenge !== "" ? await loadChallenge(p.challenge) : null;
     const req: Request =
       p.link !== ""
         ? { op: "open", link: p.link }
-        : { op: "open", seed: p.seed, faults: p.faults, ...(p.mutation !== "" ? { mutation: p.mutation } : {}) };
+        : ch !== null
+          ? { op: "open", repro: ch.start }
+          : { op: "open", seed: p.seed, faults: p.faults, ...(p.mutation !== "" ? { mutation: p.mutation } : {}) };
     const r = await engine.must(req);
     if (r.run === undefined || r.snapshot === undefined) {
       throw new Error("open: no run in the response");
@@ -707,7 +857,11 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
     if (!sameParams(p, params)) {
       reopened = false; // a new run gets its own automatic reopen
     }
-    params = p.link !== "" ? { ...p, seed: r.run.seed, mutation: r.run.mutations === "none" ? "" : r.run.mutations } : p;
+    params =
+      p.link !== "" || ch !== null
+        ? { ...p, seed: r.run.seed, mutation: r.run.mutations === "none" ? "" : r.run.mutations, faults: r.run.manual ? "manual" : "seed" }
+        : p;
+    showChallenge(ch);
     ui.seed.value = params.seed;
     ui.mutation.value = knownMutation(params.mutation);
     ui.mode.value = r.run.manual ? "manual" : "seed";
@@ -823,7 +977,7 @@ ui.form.addEventListener("submit", (e) => {
     setStatus("A seed is a whole number, for example 151.", true);
     return;
   }
-  void open({ seed, mutation: ui.mutation.value, faults: ui.mode.value === "manual" ? "manual" : "seed", link: "" });
+  void open({ seed, mutation: ui.mutation.value, faults: ui.mode.value === "manual" ? "manual" : "seed", link: "", challenge: "" });
 });
 ui.mutation.addEventListener("change", () => {
   ui.rule.textContent = mutations.find((m) => m.name === ui.mutation.value)?.rule ?? "";
@@ -887,7 +1041,7 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("hashchange", () => {
   const f = new URLSearchParams(location.hash.slice(1));
-  if (!f.has("seed") && !f.has("r1")) {
+  if (!f.has("seed") && !f.has("r1") && !f.has("challenge")) {
     writeFragment(params); // not a run (the skip link's #main): keep the run's URL
     return;
   }

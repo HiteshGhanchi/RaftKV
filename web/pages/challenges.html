@@ -1,0 +1,12 @@
+<!-- title: Challenges -->
+<!-- description: Eight deliberately broken Rafts. Add faults until each one breaks a safety rule. -->
+<!-- script: page-challenges -->
+<h1>Break a broken Raft</h1>
+<p>Each challenge is a small cluster running Raft with one rule of the protocol switched off. It
+starts with no faults, and it survives that. Your job is to add crashes, pauses, partitions and
+slow links until it breaks a safety property or returns a wrong answer to a client.</p>
+<p>The same fault schedule must then pass with correct code, so you know it was the missing rule
+that failed, not just a hostile network. Progress is kept in this browser only.</p>
+<p id="challenges-status" role="status">Loading the challenges…</p>
+<ol id="challenge-list" class="cards"></ol>
+<noscript><p>The challenges run the simulator in your browser, which needs JavaScript.</p></noscript>

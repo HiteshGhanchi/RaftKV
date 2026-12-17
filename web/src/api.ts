@@ -56,6 +56,14 @@ export interface Response {
   link?: LinkInfo;
   repro?: string; // repro: the repro file text
   historyFrom?: number; // a fault edit changed the run from this time on (ns)
+  verdict?: Verdict; // check: does the open run solve its challenge?
+}
+
+export interface Verdict {
+  mutated: Result; // the run with the mutation
+  correct: Result; // the same schedule with correct code
+  solved: boolean;
+  why: string;
 }
 
 export interface LinkInfo {
