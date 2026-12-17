@@ -62,7 +62,7 @@ Method: a copy of the tree in a scratch directory, Go 1.22.2 and Node v22.17.1. 
 | Share-link size, options + schedule JSON → raw DEFLATE → base64url | Corpus repros 396–966 chars. Recorded schedules of seeds 1–200: p50 1,075, max 2,310 chars (27 faults p50, 88 max). Seed-only session 366–372 |
 | `syscall/js` callback path, including Porcupine's goroutines inside `finish` | Works under Node: open, forward, back, break, continue, finish, link, unlink |
 | `uint64` in JSON | Trace hashes sent as JSON numbers arrive in JS rounded (for example `4704848543819510000`). **Hashes and seeds must be strings** |
-| GitHub Pages headers (an existing github.io site) | `.wasm` is served as `content-type: application/wasm` with `vary: Accept-Encoding`; HTML is served gzipped. Whether a large `.wasm` is gzipped is **[TO VERIFY at the first deploy]** (only tiny `.wasm` files were available to test) |
+| GitHub Pages headers (an existing github.io site) | `.wasm` is served as `content-type: application/wasm` with `vary: Accept-Encoding`; HTML is served gzipped. Verified at the first deploy (2026-12-17): the 3,823,579-byte `raftlab.wasm` is served with `content-encoding: gzip`, 1,187,887 bytes on the wire, so the `.wasm.gz` fallback is not needed |
 | Go 1.24 moved `wasm_exec.js` from `misc/wasm` to `lib/wasm`, and the file must match the toolchain version | Checked (golang/go#68024, CL 604696). The build script looks in both places |
 | Browser URL limits | Chromium caps URLs at 2 MB and shows up to 32 KB in the address bar (Chromium URL display guidelines). The fragment is never sent to the server |
 
@@ -582,7 +582,7 @@ package with its native driver, the accessors, the `-link` CLI and challenge gen
    in V7 from esbuild.
 2. **Q13, website address.** Recommend **`hiteshghanchi.github.io/RaftKV`**: it is free, needs no
    renewal, and relative links keep a custom domain possible later. Whether the lower-case path also
-   works is [TO VERIFY at the first deploy].
+   works was checked at the first deploy (2026-12-17): it does not; `hiteshghanchi.github.io/raftkv/` returns 404, so links must use `/RaftKV/`.
 3. **Q14, analytics.** Recommend **GoatCounter (hosted)**. Its documentation says it builds sessions
    from site, User-Agent and IP in memory for 8 hours and never stores the IP or User-Agent. Its JS
    API supports custom events. Count page views plus two events (challenge solved, shared link
