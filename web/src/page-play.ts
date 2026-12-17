@@ -1,8 +1,7 @@
-// play.html: open a seed, step through it, and watch the nodes table.
-// M2 scope (docs/design/P2-browser.md): the Nodes table and transport
-// controls. The SVG cluster view and the event timeline come in M3.
+// play.html: open a seed, step through it, watch the cluster, add faults at
+// the cursor and share the run (docs/design/P2-browser.md, M2–M4).
 
-import type { Event, Mutation, Node, Response, Run, Snapshot } from "./api.js";
+import type { Event, Fault, Mutation, Node, Request, Response, Run, Snapshot } from "./api.js";
 import { ClusterView } from "./cluster.js";
 import { Engine, EngineReset } from "./engine.js";
 import { tabs } from "./tabs.js";
@@ -20,6 +19,7 @@ const ui = {
   form: $<HTMLFormElement>("open"),
   seed: $<HTMLInputElement>("seed"),
   mutation: $<HTMLSelectElement>("mutation"),
+  mode: $<HTMLSelectElement>("mode"),
   rule: $<HTMLParagraphElement>("rule"),
   status: $<HTMLParagraphElement>("engine-status"),
   outcome: $<HTMLParagraphElement>("outcome"),
@@ -41,17 +41,40 @@ const ui = {
   showMessages: $<HTMLInputElement>("show-messages"),
   eventsPanel: $<HTMLDivElement>("p-events"),
   announce: $<HTMLDivElement>("announce"),
+  inject: $<HTMLFieldSetElement>("inject"),
+  injectNote: $<HTMLParagraphElement>("inject-note"),
+  fNode: $<HTMLSelectElement>("f-node"),
+  fCrash: $<HTMLButtonElement>("f-crash"),
+  fPause: $<HTMLButtonElement>("f-pause"),
+  fFrom: $<HTMLSelectElement>("f-from"),
+  fTo: $<HTMLSelectElement>("f-to"),
+  fBlock: $<HTMLButtonElement>("f-block"),
+  fSide: $<HTMLSpanElement>("f-side"),
+  fPartition: $<HTMLButtonElement>("f-partition"),
+  fSlow: $<HTMLButtonElement>("f-slow"),
+  planNote: $<HTMLParagraphElement>("plan-note"),
+  sharePanel: $<HTMLDivElement>("p-share"),
+  sCopy: $<HTMLButtonElement>("s-copy"),
+  sRepro: $<HTMLButtonElement>("s-repro"),
+  sLink: $<HTMLInputElement>("s-link"),
+  sCli: $<HTMLInputElement>("s-cli"),
+  sStatus: $<HTMLParagraphElement>("s-status"),
 };
 
 // ---------------------------------------------------------------- state
 
+// What the URL fragment holds: a seed (readable) or an r1 link (an edited
+// run or a repro), plus the step to open at.
 interface Params {
   seed: string;
   mutation: string;
+  faults: "seed" | "manual";
+  link: string; // "r1=…" without the step, or ""
 }
 
 let mutations: Mutation[] = []; // from the engine's version; read by readFragment
 let params: Params = readFragment();
+let fragmentStep = readStep(); // the step a shared link asks for, used once
 let run: Run | null = null;
 let snap: Snapshot | null = null;
 let opening = false; // an open is in flight: playback and stepping wait
@@ -74,18 +97,25 @@ const engine = new Engine(new URL("./worker.js", import.meta.url), {
   },
 });
 
-const cluster = new ClusterView($<HTMLDivElement>("cluster"));
+// Clicking a node in the drawing picks it for the fault buttons.
+const cluster = new ClusterView($<HTMLDivElement>("cluster"), (id) => {
+  ui.fNode.value = String(id);
+  ui.fNode.dispatchEvent(new Event("change"));
+});
 // Clicking or dragging the trace seeks in virtual time; the worker keeps only
 // the newest of a burst of these (W4).
 const timeline = new Timeline($<HTMLDivElement>("timeline"), (t) => {
   stop();
-  if (!opening) {
+  if (!opening && !editing) {
     void apply(engine.call({ op: "gotoTime", t }));
   }
 });
 tabs($<HTMLDivElement>("t-nodes").parentElement as HTMLElement, (id) => {
   if (id === "p-events") {
     void loadEvents();
+  }
+  if (id === "p-share") {
+    void loadLink();
   }
 });
 ui.showMessages.addEventListener("change", () => void loadEvents());
@@ -95,7 +125,26 @@ ui.showMessages.addEventListener("change", () => void loadEvents());
 function readFragment(): Params {
   const f = new URLSearchParams(location.hash.slice(1));
   const seed = f.get("seed") ?? "1";
-  return { seed: /^\d{1,20}$/.test(seed) ? seed : "1", mutation: knownMutation(f.get("mutation") ?? "") };
+  const r1 = f.get("r1");
+  return {
+    seed: /^\d{1,20}$/.test(seed) ? seed : "1",
+    mutation: knownMutation(f.get("mutation") ?? ""),
+    faults: f.get("faults") === "manual" ? "manual" : "seed",
+    // The Go side checks the link; here it only has to be the r1 form.
+    link: r1 !== null && /^[A-Za-z0-9_-]+$/.test(r1) ? `r1=${r1}` : "",
+  };
+}
+
+function readStep(): number {
+  const st = new URLSearchParams(location.hash.slice(1)).get("step") ?? "";
+  return /^\d{1,9}$/.test(st) ? Number(st) : 0;
+}
+
+function sameParams(a: Params, b: Params): boolean {
+  if (a.link !== "" || b.link !== "") {
+    return a.link === b.link;
+  }
+  return a.seed === b.seed && a.mutation === b.mutation && a.faults === b.faults;
 }
 
 // Before the version arrives every name is kept; main() checks it again.
@@ -104,9 +153,16 @@ function knownMutation(name: string): string {
 }
 
 function writeFragment(p: Params): void {
+  if (p.link !== "") {
+    history.replaceState(null, "", `#${p.link}`);
+    return;
+  }
   const f = new URLSearchParams({ seed: p.seed });
   if (p.mutation !== "") {
     f.set("mutation", p.mutation);
+  }
+  if (p.faults === "manual") {
+    f.set("faults", "manual");
   }
   history.replaceState(null, "", `#${f.toString()}`);
 }
@@ -188,7 +244,8 @@ function changes(before: Snapshot | null, after: Snapshot): string[] {
 function renderOutcome(r: Run): void {
   const res = r.result;
   const what = r.mutations === "none" ? "correct code" : `the ${r.mutations} mutation`;
-  let text = `Seed ${r.seed}, ${r.nodes} nodes, ${r.clients} clients, ${what}. `;
+  const faults = r.manual ? (r.edited ? "only the faults you added" : "no faults yet") : r.edited ? "a saved or edited fault schedule" : "the seed's own faults";
+  let text = `Seed ${r.seed}, ${r.nodes} nodes, ${r.clients} clients, ${what}, ${faults}. `;
   if (res.property === "") {
     text += `The full run passes every check in ${res.steps} steps (linearizability: ${res.linearizability}).`;
   } else if (res.violationStep !== undefined) {
@@ -238,9 +295,11 @@ function render(s: Snapshot): void {
 
   cluster.draw(s, playing ? displayT : s.t);
   timeline.setTime(playing ? displayT : s.t);
-  renderFaults(s);
+  renderPlan(s);
+  renderInject(s);
   if (!playing) {
     void loadEvents();
+    void loadLink();
   }
 
   const running = s.state === "running";
@@ -269,18 +328,299 @@ function eventLine(e: Event): string {
   return `${seconds(e.t)}  ${e.kind}${who} ${e.detail ?? ""}`;
 }
 
-function renderFaults(s: Snapshot): void {
-  const items = [...s.faults.schedule].reverse().filter((f) => f.kind !== "none" && f.kind !== "stop").map((f) => {
-    const li = document.createElement("li");
-    const who = f.node !== undefined ? ` n${f.node}${f.peer !== undefined ? `→n${f.peer}` : ""}` : "";
-    const sides = f.side !== undefined ? ` {${f.side.map((n) => `n${n}`).join(",")}} | {${(f.other ?? []).map((n) => `n${n}`).join(",")}}` : "";
-    const dur = f.dur !== undefined ? ` for ${seconds(f.dur)}` : "";
-    li.textContent = `${seconds(f.at)}  ${f.kind}${who}${sides}${dur}`;
-    li.classList.toggle("active", f.dur !== undefined && f.at + f.dur > s.t);
-    return li;
-  });
-  ui.faults.replaceChildren(...items);
+// ---------------------------------------------------------------- faults
+
+function nodeList(ids: number[] | undefined): string {
+  return (ids ?? []).map((n) => `n${n}`).join(", ");
 }
+
+function describeFault(f: Fault): string {
+  switch (f.kind) {
+    case "crash":
+      return `crash n${f.node}`;
+    case "pause":
+      return `pause n${f.node}`;
+    case "partition":
+      return `partition {${nodeList(f.side)}} | {${nodeList(f.other)}}`;
+    case "oneway":
+      return `block n${f.node} → n${f.peer}`;
+    case "slow":
+      return "slow network";
+    default:
+      return f.kind;
+  }
+}
+
+const isFault = (f: Fault) => f.kind !== "none" && f.kind !== "stop";
+
+/** The newest fault in snap.live (effect still on at the cursor) matching. */
+function liveFault(s: Snapshot, match: (f: Fault) => boolean): number {
+  if (run === null) {
+    return -1;
+  }
+  for (let k = s.live.length - 1; k >= 0; k--) {
+    const i = s.live[k]!;
+    if (match(run.plan[i]!)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The list is keyed by plan index; focus on one of its buttons survives the
+// rebuild that every step causes.
+function renderPlan(s: Snapshot): void {
+  if (run === null) {
+    return;
+  }
+  const focused = document.activeElement instanceof HTMLElement && ui.faults.contains(document.activeElement) ? document.activeElement.id : "";
+  const live = new Set(s.live);
+  const items: HTMLLIElement[] = [];
+  run.plan.forEach((f, i) => {
+    if (!isFault(f)) {
+      return;
+    }
+    const li = document.createElement("li");
+    const end = f.at + (f.dur ?? 0);
+    // "Over" includes faults whose effect another fault or the end of the
+    // fault period already cancelled (a later partition heals this one).
+    const state = f.at > s.t ? "planned" : live.has(i) ? "in effect" : "over";
+    li.className = state.replace(" ", "-");
+    const text = document.createElement("span");
+    text.textContent = `${seconds(f.at)}–${seconds(Math.min(end, run!.duration))}  ${describeFault(f)}  (${state})`;
+    li.append(text);
+    if (state === "in effect") {
+      li.append(planButton(`plan-end-${i}`, "End now", `End ${describeFault(f)} now`, { op: "fault", action: "end", index: i }));
+    }
+    li.append(planButton(`plan-rm-${i}`, "Remove", `Remove ${describeFault(f)} at ${seconds(f.at)}`, { op: "fault", action: "remove", index: i }));
+    items.push(li);
+  });
+  if (items.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "No faults. Add one with the buttons under the timeline.";
+    items.push(li);
+  }
+  ui.faults.replaceChildren(...items);
+  if (focused !== "") {
+    (document.getElementById(focused) ?? ui.faults).focus();
+  }
+}
+
+function planButton(id: string, label: string, name: string, req: Request): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.id = id;
+  b.textContent = label;
+  b.setAttribute("aria-label", name);
+  b.addEventListener("click", () => void editFaults(req));
+  return b;
+}
+
+// Node pickers follow the run's size; their choices survive a re-render.
+function fillNodes(n: number): void {
+  if (ui.fNode.options.length === n) {
+    return;
+  }
+  for (const sel of [ui.fNode, ui.fFrom, ui.fTo]) {
+    sel.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(`n${i + 1}`, String(i + 1))));
+  }
+  ui.fTo.value = String(Math.min(2, n));
+  ui.fSide.replaceChildren(
+    ...Array.from({ length: n }, (_, i) => {
+      const l = document.createElement("label");
+      l.className = "check";
+      const c = document.createElement("input");
+      c.type = "checkbox";
+      c.value = String(i + 1);
+      c.checked = i === 0;
+      l.append(c, ` n${i + 1}`);
+      return l;
+    }),
+  );
+}
+
+// Each button adds a fault, or ends the live one of its kind. What is live
+// comes from the engine (snapshot.live), which knows what each fault still
+// does: a later partition heals an earlier one, the end of the fault period
+// heals everything. Buttons are not disabled while an edit runs (that would
+// throw keyboard focus away); clicks are ignored instead.
+function renderInject(s: Snapshot): void {
+  if (run === null) {
+    return;
+  }
+  fillNodes(s.nodes.length);
+  const node = Number(ui.fNode.value);
+  const from = Number(ui.fFrom.value);
+  const to = Number(ui.fTo.value);
+  const ended = s.state !== "running";
+  const late = s.t >= run.duration;
+  const n = s.nodes.find((x) => x.id === node);
+  const set = (b: HTMLButtonElement, idx: number, add: string, end: string, canAdd: boolean) => {
+    b.textContent = idx >= 0 ? end : add;
+    b.dataset["end"] = String(idx);
+    enable(b, idx >= 0 || (canAdd && !ended && !late));
+  };
+  set(ui.fCrash, liveFault(s, (f) => f.kind === "crash" && f.node === node), `Crash n${node}`, `Restart n${node}`, n?.up === true);
+  set(ui.fPause, liveFault(s, (f) => f.kind === "pause" && f.node === node), `Pause n${node}`, `Resume n${node}`, n?.up === true);
+  set(ui.fBlock, liveFault(s, (f) => f.kind === "oneway" && f.node === from && f.peer === to), "Block", "Unblock", from !== to);
+  set(ui.fPartition, liveFault(s, (f) => f.kind === "partition"), "Partition", "Heal", true);
+  set(ui.fSlow, liveFault(s, (f) => f.kind === "slow"), "Slow network", "Normal network", !s.links.slow);
+  ui.injectNote.textContent = ended
+    ? "The run has ended. Go back to add a fault."
+    : late
+      ? `Faults stop at t = ${seconds(run.duration)}: everything was healed, and the rest of the run is the quiet settle period the Progress check needs.`
+      : "Faults start just after the cursor. Click a node in the drawing to pick it.";
+}
+
+function faultFrom(b: HTMLButtonElement): Request {
+  const idx = Number(b.dataset["end"] ?? "-1");
+  if (idx >= 0) {
+    return { op: "fault", action: "end", index: idx };
+  }
+  const node = Number(ui.fNode.value);
+  let fault: Fault;
+  if (b === ui.fCrash) {
+    fault = { at: 0, kind: "crash", node };
+  } else if (b === ui.fPause) {
+    fault = { at: 0, kind: "pause", node };
+  } else if (b === ui.fBlock) {
+    fault = { at: 0, kind: "oneway", node: Number(ui.fFrom.value), peer: Number(ui.fTo.value) };
+  } else if (b === ui.fPartition) {
+    const picks = [...ui.fSide.querySelectorAll("input")];
+    const side = picks.filter((c) => c.checked).map((c) => Number(c.value));
+    const other = picks.filter((c) => !c.checked).map((c) => Number(c.value));
+    fault = { at: 0, kind: "partition", side, other };
+  } else {
+    fault = { at: 0, kind: "slow" };
+  }
+  return { op: "fault", action: "add", fault };
+}
+
+// One edit: the engine reopens the run with the new schedule and comes back
+// to the cursor. A new fault starts, and an ended one stops, 1 ns after the
+// cursor, so the page runs to that moment to show the change. Every open
+// bumps runGen; an edit that sees it change stops touching the page.
+let runGen = 0;
+let editing = false;
+
+async function editFaults(req: Request): Promise<void> {
+  if (opening || editing || run === null || snap === null) {
+    return;
+  }
+  stop();
+  editing = true;
+  const gen = runGen;
+  try {
+    const r = await engine.call(req);
+    if (r === null || gen !== runGen) {
+      return;
+    }
+    if (r.error !== undefined || r.run === undefined || r.snapshot === undefined) {
+      setStatus(r.error ?? "The fault edit returned no run.", true);
+      return;
+    }
+    run = r.run;
+    if (r.link !== undefined) {
+      // The URL follows the edit at once, so a reload or a reopen after a
+      // watchdog reset gets the edited run.
+      params = { ...params, link: r.link.fragment.replace(/&step=\d+$/, "") };
+      writeFragment(params);
+    }
+    renderOutcome(r.run);
+    timeline.setRun(r.run);
+    render(r.snapshot);
+    if (req.action === "add" || req.action === "end") {
+      const u = await engine.call({ op: "until", t: r.snapshot.t + 1 });
+      if (gen !== runGen) {
+        return;
+      }
+      if (u?.snapshot !== undefined) {
+        render(u.snapshot);
+      }
+    }
+    setStatus(
+      r.historyFrom !== undefined
+        ? `History changed from t = ${seconds(r.historyFrom)}: the run was replayed to the same time, so the step number may differ.`
+        : "Fault schedule changed; everything before the cursor is as it was.",
+    );
+  } catch (e) {
+    if (!(e instanceof EngineReset)) {
+      setStatus(String(e instanceof Error ? e.message : e), true);
+    }
+  } finally {
+    editing = false;
+  }
+}
+
+for (const b of [ui.fCrash, ui.fPause, ui.fBlock, ui.fPartition, ui.fSlow]) {
+  b.addEventListener("click", () => void editFaults(faultFrom(b)));
+}
+for (const sel of [ui.fNode, ui.fFrom, ui.fTo]) {
+  sel.addEventListener("change", () => {
+    if (snap !== null) {
+      renderInject(snap);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- share
+
+function shareURL(fragment: string): string {
+  return `${location.origin}${location.pathname}#${fragment}`;
+}
+
+let linkWanted = 0;
+
+// Kept current while the Share tab is open and the run is paused.
+async function loadLink(): Promise<void> {
+  if (ui.sharePanel.hidden || run === null) {
+    return;
+  }
+  const ticket = ++linkWanted;
+  try {
+    const r = await engine.call({ op: "link" });
+    if (ticket !== linkWanted) {
+      return;
+    }
+    if (r?.link === undefined) {
+      ui.sStatus.textContent = r?.error ?? "";
+      return;
+    }
+    const url = shareURL(r.link.fragment);
+    ui.sLink.value = url;
+    ui.sCli.value = `raftlab-debug -link '${url}'`;
+    ui.sStatus.textContent = `${url.length.toLocaleString("en")} characters, at step ${(r.link.step ?? 0).toLocaleString("en")}.`;
+  } catch (e) {
+    if (!(e instanceof EngineReset)) {
+      throw e;
+    }
+  }
+}
+
+ui.sCopy.addEventListener("click", async () => {
+  await loadLink();
+  try {
+    await navigator.clipboard.writeText(ui.sLink.value);
+    ui.sStatus.textContent = "Link copied.";
+  } catch {
+    ui.sLink.select();
+    ui.sStatus.textContent = "Copying was blocked; the link is selected, so copy it from the field.";
+  }
+});
+
+ui.sRepro.addEventListener("click", async () => {
+  const r = await engine.call({ op: "repro" }).catch(() => null);
+  if (r?.repro === undefined || run === null) {
+    ui.sStatus.textContent = r?.error ?? "Could not make the repro file.";
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([r.repro], { type: "application/json" }));
+  a.download = `raftlab-seed-${run.seed}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  ui.sStatus.textContent = `Saved ${a.download}. Open it with: raftlab-debug -repro ${a.download}`;
+});
 
 // The Events tab shows the newest events up to the cursor. It is loaded only
 // while visible and paused, so it never slows playback down.
@@ -346,21 +686,31 @@ async function apply(p: Promise<Response | null>): Promise<void> {
 
 async function open(p: Params, atStep = 0, note = ""): Promise<void> {
   stop();
+  runGen++; // an edit still in flight stops touching the page
   opening = true;
+  ui.sLink.value = "";
+  ui.sCli.value = "";
+  ui.sStatus.textContent = "";
   enable(ui.play, false);
   setStatus(note !== "" ? note : `Opening seed ${p.seed}…`, note !== "");
   try {
     await engine.ready();
-    const req = { op: "open", seed: p.seed, ...(p.mutation !== "" ? { mutation: p.mutation } : {}) };
+    const req: Request =
+      p.link !== ""
+        ? { op: "open", link: p.link }
+        : { op: "open", seed: p.seed, faults: p.faults, ...(p.mutation !== "" ? { mutation: p.mutation } : {}) };
     const r = await engine.must(req);
     if (r.run === undefined || r.snapshot === undefined) {
       throw new Error("open: no run in the response");
     }
     const ms = engine.lastMs;
-    if (p.seed !== params.seed || p.mutation !== params.mutation) {
+    if (!sameParams(p, params)) {
       reopened = false; // a new run gets its own automatic reopen
     }
-    params = p;
+    params = p.link !== "" ? { ...p, seed: r.run.seed, mutation: r.run.mutations === "none" ? "" : r.run.mutations } : p;
+    ui.seed.value = params.seed;
+    ui.mutation.value = knownMutation(params.mutation);
+    ui.mode.value = r.run.manual ? "manual" : "seed";
     writeFragment(p);
     run = r.run;
     snap = null;
@@ -371,7 +721,11 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
       await apply(engine.call({ op: "goto", step: atStep }));
     }
     if (note === "") {
-      setStatus(`Opened in ${Math.round(ms)} ms (including one full run for the outcome).`);
+      setStatus(
+        r.run.linkEngine !== undefined
+          ? `Opened in ${Math.round(ms)} ms. This link was made by engine ${r.run.linkEngine}, so the run may differ from what its author saw.`
+          : `Opened in ${Math.round(ms)} ms (including one full run for the outcome).`,
+      );
     }
     ui.controls.hidden = false;
   } catch (e) {
@@ -379,6 +733,7 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
       setStatus(String(e instanceof Error ? e.message : e), true);
       ui.seed.value = params.seed; // the form shows the run on screen again
       ui.mutation.value = params.mutation;
+      ui.mode.value = params.faults;
     }
   } finally {
     opening = false;
@@ -423,7 +778,7 @@ function frame(token: number, now: number): void {
 }
 
 function play(): void {
-  if (opening || snap === null || snap.state !== "running") {
+  if (opening || editing || snap === null || snap.state !== "running") {
     return;
   }
   playing = true;
@@ -447,14 +802,14 @@ function stop(): void {
 
 function step(op: "forward" | "back", n: number): void {
   stop();
-  if (!opening) {
+  if (!opening && !editing) {
     void apply(engine.call({ op, n }));
   }
 }
 
 function jump(stepNo: number): void {
   stop();
-  if (!opening) {
+  if (!opening && !editing) {
     void apply(engine.call({ op: "goto", step: stepNo }));
   }
 }
@@ -468,7 +823,7 @@ ui.form.addEventListener("submit", (e) => {
     setStatus("A seed is a whole number, for example 151.", true);
     return;
   }
-  void open({ seed, mutation: ui.mutation.value });
+  void open({ seed, mutation: ui.mutation.value, faults: ui.mode.value === "manual" ? "manual" : "seed", link: "" });
 });
 ui.mutation.addEventListener("change", () => {
   ui.rule.textContent = mutations.find((m) => m.name === ui.mutation.value)?.rule ?? "";
@@ -486,7 +841,7 @@ ui.violation.addEventListener("click", () => {
 });
 ui.end.addEventListener("click", () => {
   stop();
-  if (run !== null) {
+  if (run !== null && !opening && !editing) {
     void apply(engine.call({ op: "until", t: run.end }));
   }
 });
@@ -531,11 +886,16 @@ document.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("hashchange", () => {
+  const f = new URLSearchParams(location.hash.slice(1));
+  if (!f.has("seed") && !f.has("r1")) {
+    writeFragment(params); // not a run (the skip link's #main): keep the run's URL
+    return;
+  }
   const p = readFragment(); // unknown mutation names fall back to correct code
-  if (p.seed !== params.seed || p.mutation !== params.mutation) {
-    ui.seed.value = p.seed;
-    ui.mutation.value = p.mutation;
-    void open(p);
+  if (!sameParams(p, params)) {
+    void open(p, readStep());
+  } else if (readStep() > 0 && !opening) {
+    jump(readStep()); // the same run, another step
   }
 });
 
@@ -549,7 +909,9 @@ async function main(): Promise<void> {
   }
   ui.mutation.value = knownMutation(params.mutation);
   ui.mutation.dispatchEvent(new Event("change"));
-  await open({ seed: params.seed, mutation: ui.mutation.value });
+  ui.mode.value = params.faults;
+  await open({ ...params, mutation: ui.mutation.value }, fragmentStep);
+  fragmentStep = 0;
 }
 
 main().catch((e: unknown) => setStatus(String(e), true));

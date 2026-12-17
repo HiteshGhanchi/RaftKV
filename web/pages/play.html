@@ -1,10 +1,14 @@
 <!-- title: Play -->
-<!-- description: Open any seed, step forward and back, and watch the state of every node. -->
+<!-- description: Open any seed, step forward and back, add your own faults, and share the run. -->
 <!-- script: page-play -->
 <h1>Play a run</h1>
 <form id="open" class="open">
 <label>Seed <input id="seed" name="seed" inputmode="numeric" autocomplete="off" size="8" required></label>
 <label>Code <select id="mutation" name="mutation" aria-describedby="rule"><option value="">correct</option></select></label>
+<label>Faults <select id="mode" name="faults">
+<option value="seed">the seed's own (Explore)</option>
+<option value="manual">none, I add them (Manual)</option>
+</select></label>
 <button type="submit">Open run</button>
 </form>
 <p id="rule" class="note"></p>
@@ -38,6 +42,28 @@ faults stop. Click or drag the trace to move there.</p>
 </div>
 <label class="scrub">Step <input type="range" id="scrub" min="0" max="0" value="0"></label>
 <p class="note">Keys: Space plays or pauses, → steps, ← goes back, Shift with an arrow moves 10 steps, Home goes to the start, v jumps to the violation.</p>
+
+<fieldset id="inject" class="inject">
+<legend>Add a fault at the cursor</legend>
+<p id="inject-note" class="note">Faults start just after the cursor. Click a node in the drawing to pick it.</p>
+<div class="inject-row">
+<label>Node <select id="f-node"></select></label>
+<button type="button" id="f-crash">Crash</button>
+<button type="button" id="f-pause">Pause</button>
+</div>
+<div class="inject-row">
+<label>Block messages from <select id="f-from"></select></label>
+<label>to <select id="f-to"></select></label>
+<button type="button" id="f-block">Block</button>
+</div>
+<div class="inject-row">
+<span id="f-side-label">Partition: nodes on one side</span>
+<span id="f-side" role="group" aria-labelledby="f-side-label" class="side-picks"></span>
+<button type="button" id="f-partition">Partition</button>
+<button type="button" id="f-slow">Slow network</button>
+</div>
+<p class="note">A partition, or the end of one, also lifts any one-way blocks: the network has one set of cut links.</p>
+</fieldset>
 </section>
 
 <section class="side" aria-label="Details at the cursor">
@@ -45,6 +71,7 @@ faults stop. Click or drag the trace to move there.</p>
 <button type="button" role="tab" id="t-nodes" aria-controls="p-nodes" aria-selected="true">Nodes</button>
 <button type="button" role="tab" id="t-events" aria-controls="p-events" aria-selected="false">Events</button>
 <button type="button" role="tab" id="t-faults" aria-controls="p-faults" aria-selected="false">Faults</button>
+<button type="button" role="tab" id="t-share" aria-controls="p-share" aria-selected="false">Share</button>
 </div>
 
 <div id="p-nodes" role="tabpanel" aria-labelledby="t-nodes" tabindex="0">
@@ -69,8 +96,16 @@ faults stop. Click or drag the trace to move there.</p>
 </div>
 
 <div id="p-faults" role="tabpanel" aria-labelledby="t-faults" tabindex="0" hidden>
-<p class="note">Faults injected so far, newest first.</p>
-<ol id="faults" class="events" reversed></ol>
+<p id="plan-note" class="note">The run's whole fault schedule. Faults in effect at the cursor can be ended now; any fault can be removed.</p>
+<ol id="faults" class="plan"></ol>
+</div>
+
+<div id="p-share" role="tabpanel" aria-labelledby="t-share" tabindex="0" hidden>
+<p class="note">The link opens this run at the cursor's step, with any faults you added.</p>
+<p><button type="button" id="s-copy">Copy link</button> <button type="button" id="s-repro">Download repro.json</button></p>
+<label class="stack">Link <input id="s-link" readonly></label>
+<label class="stack">Open it in the terminal debugger <input id="s-cli" readonly></label>
+<p id="s-status" class="note" role="status"></p>
 </div>
 </section>
 </div>

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +27,12 @@ import (
 type Bridge struct {
 	s   *debug.Session
 	run *Run
+	// plan is the run's whole fault schedule, explicit: the recorded schedule
+	// of the shadow run for a seed's own faults, or the options' schedule.
+	// Fault edits change a copy of it and reopen.
+	plan     *harness.Schedule
+	manual   bool // opened in Manual mode (no faults of its own)
+	readable bool // opened from a seed with default options and never edited
 }
 
 // New returns a bridge with no session open.
@@ -69,6 +76,14 @@ func (b *Bridge) Do(r Request) (resp Response) {
 	}
 	if r.Op == "open" {
 		return b.open(r)
+	}
+	if r.Op == "link" && r.Link != "" {
+		// Parse only, for checking a link without opening it.
+		l, err := ParseLink(r.Link)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{Link: &LinkInfo{Fragment: r.Link, Step: l.Step, Engine: l.Engine, Chars: len(r.Link)}}
 	}
 	if r.Op == "parity" {
 		lines, err := Parity(r)
@@ -115,6 +130,12 @@ func (b *Bridge) Do(r Request) (resp Response) {
 	case "result":
 		res := b.run.Result
 		return Response{Result: &res}
+	case "fault":
+		return b.fault(r)
+	case "link":
+		return b.link()
+	case "repro":
+		return b.repro()
 	default:
 		return Response{Error: fmt.Sprintf("unknown op %q", r.Op)}
 	}
@@ -173,14 +194,16 @@ func ParseRepro(text string) (harness.Options, error) {
 // seeds use (DefaultOptions: 3 or 5 nodes, 4 clients, 6 s) and keep one run
 // to seconds, so a bad link cannot hang the page.
 const (
-	MaxNodes     = 7
-	MaxClients   = 16
-	MaxKeys      = 64
-	MaxRunTime   = 60 * time.Second
-	MinTick      = time.Millisecond
-	MaxFaults    = 200
-	MaxCheckTime = 30 * time.Second
-	MaxParity    = 10000
+	MaxNodes   = 7
+	MaxClients = 16
+	MaxKeys    = 64
+	MaxRunTime = 60 * time.Second
+	MinTick    = time.Millisecond
+	MaxFaults  = 200 // faults that do something, the seed's own included
+	// MaxScheduleEntries bounds a schedule with its no-op ("none") entries.
+	MaxScheduleEntries = 2*MaxFaults + 1
+	MaxCheckTime       = 30 * time.Second
+	MaxParity          = 10000
 )
 
 // Validate rejects options that would run for too long or that the harness
@@ -211,8 +234,11 @@ func Validate(o harness.Options) error {
 		return fmt.Errorf("fault interval %v: want 0 or at least %v", o.Faults.Interval, MinTick)
 	}
 	if o.Schedule != nil {
-		if len(o.Schedule.Faults) > MaxFaults+1 { // +1 for the recorded stop entry
-			return fmt.Errorf("%d faults: want at most %d", len(o.Schedule.Faults), MaxFaults)
+		if n := o.Schedule.Effective(); n > MaxFaults {
+			return fmt.Errorf("%d faults: a run holds at most %d", n, MaxFaults)
+		}
+		if len(o.Schedule.Faults) > MaxScheduleEntries {
+			return fmt.Errorf("%d schedule entries: want at most %d", len(o.Schedule.Faults), MaxScheduleEntries)
 		}
 		valid := func(id uint64) bool { return id >= 1 && id <= uint64(o.Nodes) }
 		var last time.Duration
@@ -221,6 +247,23 @@ func Validate(o harness.Options) error {
 				return fmt.Errorf("fault %d: times out of order or out of range", i)
 			}
 			last = f.At
+			if f.Kind == harness.FaultStop && i != len(o.Schedule.Faults)-1 {
+				return fmt.Errorf("fault %d: the stop entry must be the last", i)
+			}
+			if f.Kind != harness.FaultPartition && len(f.Side)+len(f.Other) > 0 {
+				return fmt.Errorf("fault %d: only a partition has sides", i)
+			}
+			if f.Kind == harness.FaultPartition {
+				// Network.Partition blocks every pair across, so sides must be
+				// sets of this cluster's nodes, or a link could ask for 10^10 blocks.
+				seen := map[uint64]bool{}
+				for _, id := range append(slices.Clone(f.Side), f.Other...) {
+					if seen[id] {
+						return fmt.Errorf("fault %d: node %d named twice in a partition", i, id)
+					}
+					seen[id] = true
+				}
+			}
 			ids := append(append([]uint64{}, f.Side...), f.Other...)
 			switch f.Kind {
 			case harness.FaultCrash, harness.FaultPause:
@@ -244,10 +287,34 @@ func Validate(o harness.Options) error {
 func unit(x float64) bool { return x >= 0 && x <= 1 }
 
 func (b *Bridge) open(r Request) Response {
-	o, err := Options(r)
+	var o harness.Options
+	var err error
+	manual, readable, engine := r.Faults == "manual", r.Repro == "" && !r.Swarm, ""
+	if r.Link != "" {
+		var l Link
+		if l, err = ParseLink(r.Link); err == nil {
+			o, manual, engine = l.Opts, l.Manual, l.Engine
+			readable = engine == ""
+		}
+	} else {
+		o, err = Options(r)
+		if err == nil && r.Repro != "" {
+			manual = o.Schedule != nil && o.Schedule.Effective() == 0
+		}
+	}
 	if err != nil {
 		return Response{Error: err.Error()}
 	}
+	b.load(o, manual, readable)
+	if engine != "" && engine != Engine {
+		b.run.LinkEngine = engine
+	}
+	return Response{Run: b.run, Snapshot: b.snapshot()}
+}
+
+// load opens a session for o and makes its shadow run. Breakpoints of the
+// previous session carry over.
+func (b *Bridge) load(o harness.Options, manual, readable bool) {
 	// The shadow run goes to the end once, so the page knows the outcome up
 	// front and can mark the timeline. Watching its events does not change it.
 	var markers []Marker
@@ -263,10 +330,18 @@ func (b *Bridge) open(r Request) Response {
 		}
 	}
 	res := harness.Run(shadow)
+	plan := o.Schedule.Clone()
+	if plan == nil {
+		plan = res.Schedule.Clone() // the seed's own faults, as drawn
+	}
+	if plan == nil {
+		plan = &harness.Schedule{}
+	}
 	run := &Run{
 		Seed:      strconv.FormatUint(o.Seed, 10),
 		Mutations: o.Mutations.String(),
-		Manual:    o.Schedule != nil && len(o.Schedule.Faults) == 0,
+		Manual:    manual,
+		Edited:    !readable,
 		Nodes:     o.Nodes,
 		Clients:   o.Clients,
 		Duration:  int64(o.Duration),
@@ -279,8 +354,15 @@ func (b *Bridge) open(r Request) Response {
 	if run.Markers == nil {
 		run.Markers = []Marker{}
 	}
-	b.s, b.run = debug.Open(o), run
-	return Response{Run: run, Snapshot: b.snapshot()}
+	run.Plan = faultsOut(plan.Faults)
+	var breaks []string
+	if b.s != nil {
+		breaks = breakExprs(b.s)
+	}
+	b.s, b.run, b.plan, b.manual, b.readable = debug.Open(o), run, plan, manual, readable
+	for _, e := range breaks {
+		_ = b.s.AddBreak(e) // they parsed before, so they parse again
+	}
 }
 
 // marker picks the events the timeline shows.
@@ -376,13 +458,12 @@ func (b *Bridge) snapshot() *Snapshot {
 		snap.Links.Blocked = append(snap.Links.Blocked, [2]uint64{l[0], l[1]})
 	}
 	sched := sm.Schedule()
-	snap.Faults = FaultsState{Schedule: make([]Fault, 0, len(sched))}
+	snap.Faults = FaultsState{Schedule: faultsOut(sched)}
+	snap.Live = live(b.plan, s.Options().Duration, sm)
 	for _, f := range sched {
 		if f.Kind != harness.FaultNone && f.Kind != harness.FaultStop {
 			snap.Faults.Injected++
 		}
-		snap.Faults.Schedule = append(snap.Faults.Schedule, Fault{At: int64(f.At), Kind: f.Kind,
-			Node: f.Node, Peer: f.Peer, Side: f.Side, Other: f.Other, Dur: int64(f.Dur)})
 	}
 	return snap
 }

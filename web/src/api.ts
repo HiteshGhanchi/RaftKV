@@ -14,6 +14,11 @@ export interface Request {
   swarm?: boolean;
   faults?: "seed" | "manual";
   repro?: string; // the text of a repro file
+  link?: string; // open: a share link; link: parse only
+  // fault: "add" with fault, "end" or "remove" with index into run.plan
+  action?: string;
+  fault?: Fault;
+  index?: number;
   // forward, back
   n?: number;
   // goto
@@ -48,6 +53,16 @@ export interface Response {
   events?: Events;
   result?: Result;
   parity?: string[];
+  link?: LinkInfo;
+  repro?: string; // repro: the repro file text
+  historyFrom?: number; // a fault edit changed the run from this time on (ns)
+}
+
+export interface LinkInfo {
+  fragment: string; // without '#'
+  chars: number;
+  step?: number;
+  engine?: string;
 }
 
 export interface Version {
@@ -65,7 +80,10 @@ export interface Mutation {
 export interface Run {
   seed: string;
   mutations: string;
-  manual: boolean;
+  manual: boolean; // opened with no faults of its own
+  edited: boolean; // the schedule is not the seed's own
+  linkEngine?: string; // set when a link came from another engine build
+  plan: Fault[]; // the whole fault schedule, past and future
   nodes: number;
   clients: number;
   duration: number;
@@ -108,6 +126,7 @@ export interface Snapshot {
   last: Event[];
   faults: FaultsState;
   links: Links;
+  live: number[]; // indexes in run.plan of faults whose effect is on at the cursor
 }
 
 export interface Links {

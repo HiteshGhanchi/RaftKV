@@ -104,6 +104,12 @@
       "blocked": [],
       "slow": true
     },
+    "live": [
+      6,
+      7,
+      8,
+      9
+    ],
     "nodes": [
       {
         "applied": 0,

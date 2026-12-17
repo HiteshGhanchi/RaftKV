@@ -22,6 +22,14 @@ type Request struct {
 	// Repro is the text of a repro file. It stays text until Go parses it, so
 	// the seed inside never passes through a JavaScript number.
 	Repro string `json:"repro,omitempty"`
+	// Link is a share link (a URL or its fragment), for open. For the link
+	// op it is only parsed; without it the link op makes the current run's link.
+	Link string `json:"link,omitempty"`
+
+	// fault: action "add" (with Fault), "end" or "remove" (with Index into Run.Plan)
+	Action string `json:"action,omitempty"`
+	Fault  *Fault `json:"fault,omitempty"`
+	Index  *int   `json:"index,omitempty"`
 
 	// forward, back
 	N uint64 `json:"n,omitempty"`
@@ -61,6 +69,19 @@ type Response struct {
 	Events   *Events   `json:"events,omitempty"`
 	Result   *Result   `json:"result,omitempty"`
 	Parity   []string  `json:"parity,omitempty"`
+	Link     *LinkInfo `json:"link,omitempty"`
+	Repro    string    `json:"repro,omitempty"` // repro: the repro file text
+	// HistoryFrom is set by a fault edit before the cursor: the run was
+	// re-executed to the same virtual time, and differs from this time on (ns).
+	HistoryFrom *int64 `json:"historyFrom,omitempty"`
+}
+
+// LinkInfo is a share link fragment (without '#').
+type LinkInfo struct {
+	Fragment string `json:"fragment"`
+	Chars    int    `json:"chars"`
+	Step     uint64 `json:"step,omitempty"`
+	Engine   string `json:"engine,omitempty"` // the engine that made an r1 link
 }
 
 // Version describes the engine.
@@ -83,13 +104,20 @@ type Mutation struct {
 type Run struct {
 	Seed      string `json:"seed"`
 	Mutations string `json:"mutations"`
-	Manual    bool   `json:"manual"`
-	Nodes     int    `json:"nodes"`
-	Clients   int    `json:"clients"`
-	Duration  int64  `json:"duration"` // faults stop here (ns)
-	Settle    int64  `json:"settle"`
-	End       int64  `json:"end"` // Duration + Settle: the run ends here
-	Result    Result `json:"result"`
+	Manual    bool   `json:"manual"` // opened with no faults of its own (Manual mode)
+	Edited    bool   `json:"edited"` // the schedule is not the seed's own: edited, or from a repro or link
+	// LinkEngine is set when the run came from a link made by another engine
+	// build; it may then replay differently.
+	LinkEngine string `json:"linkEngine,omitempty"`
+	// Plan is the whole fault schedule of the run, past and future, in time
+	// order. Fault edits refer to its indexes.
+	Plan     []Fault `json:"plan"`
+	Nodes    int     `json:"nodes"`
+	Clients  int     `json:"clients"`
+	Duration int64   `json:"duration"` // faults stop here (ns)
+	Settle   int64   `json:"settle"`
+	End      int64   `json:"end"` // Duration + Settle: the run ends here
+	Result   Result  `json:"result"`
 	// Markers are moments of the whole run, from the shadow run, for the
 	// timeline: leader elections, faults and the violation. At most MaxMarkers.
 	Markers []Marker `json:"markers"`
@@ -140,6 +168,9 @@ type Snapshot struct {
 	Last      []Event     `json:"last"` // events of the most recent step
 	Faults    FaultsState `json:"faults"`
 	Links     Links       `json:"links"`
+	// Live lists the indexes in Run.Plan of faults whose effect is still on
+	// at the cursor; only these can be ended (see bridge/faults.go).
+	Live []int `json:"live"`
 }
 
 // Links is the state of the network at the cursor.

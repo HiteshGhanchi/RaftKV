@@ -289,6 +289,23 @@ svg.timeline { display: block; width: 100%; height: 7.5rem; cursor: crosshair; t
 #events li.ev-fault, #events li.ev-crash, #events li.ev-partition, #events li.ev-pause { color: var(--fault); }
 #faults li.active { color: var(--fault); }
 
+/* ---------------------------------------------------------------- faults and sharing */
+.inject { margin: 1rem 0 0; padding: 0.75rem 0.9rem 0.25rem; border: 1px solid var(--grid-strong); border-radius: var(--radius); }
+.inject legend { padding: 0 0.4rem; font-family: var(--mono); color: var(--fault); }
+.inject-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0 0 0.6rem; }
+.inject label, .inject-row > span { display: inline-flex; gap: 0.4rem; align-items: center; color: var(--muted); }
+.side-picks { display: inline-flex; gap: 0.6rem; }
+.inject button[data-end]:not([data-end="-1"]) { border-color: var(--fault); color: var(--fault); }
+.cluster .node { cursor: pointer; }
+ol.plan { list-style: none; padding: 0; margin: 0; max-height: 26rem; overflow-y: auto; font: 0.88rem var(--mono); }
+.plan li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--line); }
+.plan li span { flex: 1 1 16rem; }
+.plan li.over { color: var(--muted); }
+.plan li.in-effect { color: var(--fault); background: var(--fault-soft); }
+.plan li button { min-height: 1.9rem; padding: 0.15rem 0.5rem; font-size: 0.82rem; }
+label.stack { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.75rem 0; color: var(--muted); }
+label.stack input { font: 0.85rem var(--mono); padding: 0.4rem; background: var(--panel); color: var(--text); border: 1px solid var(--control); border-radius: var(--radius); }
+
 /* Notebook pages read like notes: serif body text on Learn pages. */
 :root[data-theme-lock="notebook"] main { font-family: var(--serif); font-size: 1.06rem; line-height: 1.65; }
 

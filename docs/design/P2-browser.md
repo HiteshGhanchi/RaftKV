@@ -323,15 +323,26 @@ Rules enforced by `bridge`:
    buttons with an explanation.
 4. **Ending a fault edits `Dur` to `now+1ns − At`.** Fault timers are scheduled when the fault
    fires, so changing `Dur` only moves an event that has not run yet. Deferred deliveries during a
-   pause are also scheduled later than the cursor. Expected to keep the prefix; covered by a test
-   for every fault kind.
+   pause are also scheduled later than the cursor. Covered by a test for every fault kind. One
+   recorded value does change (found by that test, 2026-12-17): the `pause` event stores its
+   planned end as `until`, so after ending a pause early that past event shows the new end. What
+   the nodes did before the cursor is unchanged; the test allows exactly this difference.
 5. **Network faults do not stack.** `Network.Heal` clears every blocked link, so a new partition,
    or the end of one, also lifts one-way blocks. The view therefore draws links from
    `Sim.Blocked()`, never from its own idea of what is blocked, and the UI warns when this will
    happen.
 6. **Edits before the cursor reopen at the same virtual time**, not the same step, and show
    "history changed from t=…".
-7. **A session holds at most 200 user faults.** This is an arbitrary bound that keeps links small.
+7. **A run holds at most 200 faults, the seed's own included** (`MaxFaults`, checked by
+   `bridge.Validate` for edits, repros and links alike). This is an arbitrary bound that keeps
+   links small.
+
+Only a fault whose effect is still on can be ended. The bridge works this out from the simulator
+and sends it as `snapshot.live`: at `Options.Duration` the harness heals everything; a partition
+starting or healing lifts every cut link, including one-way blocks; a later pause or slow spike
+overwrites an earlier one, and the end of any slow spike restores the normal network. The page
+draws its End/Heal/Restart buttons and the "in effect" list from `live`, never from the schedule's
+time windows.
 
 Each edit costs one re-execution to the current step plus one shadow run.
 

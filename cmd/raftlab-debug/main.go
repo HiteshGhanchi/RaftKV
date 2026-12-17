@@ -3,6 +3,7 @@
 //	raftlab-debug -seed 151 -mutation commit-prev-term          # interactive
 //	raftlab-debug -seed 151 -mutation commit-prev-term -c "break violation; continue; nodes"
 //	raftlab-debug -repro testdata/schedules/commit-prev-term.json
+//	raftlab-debug -link 'https://…/play.html#r1=…&step=3556'
 //	raftlab-debug -measure-back -seeds 200 -out results/debug-back.json
 //	raftlab-debug -seed 151 -diff commit-prev-term     # first divergence: correct vs mutated
 //	raftlab-debug -seed 35 -mutation stale-read -viz h.html -shiviz run.log
@@ -21,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"raftlab/bridge"
 	"raftlab/debug"
 	"raftlab/harness"
 	"raftlab/mutation"
@@ -32,6 +34,7 @@ func main() {
 		mut     = flag.String("mutation", "none", "comma-separated bug zoo mutations to enable")
 		swarm   = flag.Bool("swarm", false, "use swarm-testing options for the seed")
 		repro   = flag.String("repro", "", "debug a saved repro file (seed, options and fault schedule) instead of -seed")
+		link    = flag.String("link", "", "debug the run of a share link from the site (the whole URL or its #fragment), starting at its step")
 		script  = flag.String("c", "", "run these commands (separated by ;) and exit, echoing each one")
 		measure = flag.Bool("measure-back", false, "measure how long 'back 1' takes at 10%, 50% and 90% of runs")
 		seeds   = flag.Uint64("seeds", 200, "with -measure-back: number of seeds")
@@ -49,7 +52,18 @@ func main() {
 	}
 
 	var o harness.Options
-	if *repro != "" {
+	var startStep uint64
+	if *link != "" {
+		l, err := bridge.ParseLink(*link)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if l.Engine != "" && l.Engine != bridge.Engine {
+			fmt.Fprintf(os.Stderr, "note: the link was made by engine %s, this is %s; the run may differ\n", l.Engine, bridge.Engine)
+		}
+		o, startStep = l.Opts, l.Step
+	} else if *repro != "" {
 		r, err := harness.LoadRepro(*repro)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -93,6 +107,9 @@ func main() {
 		return
 	}
 	s := debug.Open(o)
+	if startStep > 0 {
+		s.Goto(startStep)
+	}
 	fmt.Printf("raftlab-debug: seed %d, %d nodes, mutations=%s, %d scheduled faults. Type help.\n",
 		o.Seed, o.Nodes, o.Mutations, len(scheduled(o)))
 

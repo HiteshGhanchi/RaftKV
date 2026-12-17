@@ -40,7 +40,10 @@ export class ClusterView {
   private count = 0;
   private reduced: MediaQueryList;
 
-  constructor(host: HTMLElement) {
+  constructor(
+    host: HTMLElement,
+    private readonly onPick: (id: number) => void = () => {},
+  ) {
     this.svg = el("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, class: "cluster", role: "group", "aria-label": "Cluster" });
     this.links = el("g", { class: "links" });
     this.messages = el("g", { class: "messages", "aria-hidden": "true" });
@@ -145,6 +148,8 @@ export class ClusterView {
       const p = this.pos.get(n.id)!;
       const state = nodeState(n, s.t);
       const g = el("g", { class: `node ${state}`, role: "img", "aria-label": describe(n, s.t) });
+      // Pointer shortcut for the node picker; keyboard users use the picker.
+      g.addEventListener("click", () => this.onPick(n.id));
       g.append(el("circle", { cx: p.x, cy: p.y, r: R }));
       const title = el("text", { x: p.x, y: p.y - 2, class: "node-id", "text-anchor": "middle" });
       title.textContent = `${roleLetter(n)} n${n.id}`;

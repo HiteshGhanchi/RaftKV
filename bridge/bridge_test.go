@@ -323,10 +323,16 @@ func TestBridge_RejectsUnboundedRepros(t *testing.T) {
 		"faults unordered": func(o *harness.Options) {
 			o.Schedule = &harness.Schedule{Faults: []harness.Fault{{At: 5, Kind: harness.FaultSlow}, {At: 1, Kind: harness.FaultSlow}}}
 		},
-		"too many faults": func(o *harness.Options) {
-			o.Schedule = &harness.Schedule{Faults: make([]harness.Fault, MaxFaults+2)}
+		"too many entries": func(o *harness.Options) {
+			o.Schedule = &harness.Schedule{Faults: make([]harness.Fault, MaxScheduleEntries+1)}
 			for i := range o.Schedule.Faults {
 				o.Schedule.Faults[i].Kind = harness.FaultNone
+			}
+		},
+		"too many faults": func(o *harness.Options) {
+			o.Schedule = &harness.Schedule{Faults: make([]harness.Fault, MaxFaults+1)}
+			for i := range o.Schedule.Faults {
+				o.Schedule.Faults[i].Kind = harness.FaultSlow
 			}
 		},
 	}

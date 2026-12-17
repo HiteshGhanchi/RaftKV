@@ -98,6 +98,7 @@ make chaos SEEDS=1000         # 1000 seeds of the fault-injection harness, in pa
 
 ```bash
 ./bin/raftlab-debug -repro harness/testdata/schedules/commit-prev-term.json   # step through the Figure 8 bug (type help)
+./bin/raftlab-debug -link 'https://…/play.html#r1=…&step=3556'                 # open a run shared from the site, at its step
 ```
 
 ```bash
