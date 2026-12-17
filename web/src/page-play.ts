@@ -2,8 +2,11 @@
 // M2 scope (docs/design/P2-browser.md): the Nodes table and transport
 // controls. The SVG cluster view and the event timeline come in M3.
 
-import type { Mutation, Node, Response, Run, Snapshot } from "./api.js";
+import type { Event, Mutation, Node, Response, Run, Snapshot } from "./api.js";
+import { ClusterView } from "./cluster.js";
 import { Engine, EngineReset } from "./engine.js";
+import { tabs } from "./tabs.js";
+import { Timeline } from "./timeline.js";
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -33,7 +36,10 @@ const ui = {
   position: $<HTMLParagraphElement>("position"),
   positionSub: $<HTMLParagraphElement>("position-sub"),
   nodes: $<HTMLTableSectionElement>("nodes-body"),
-  last: $<HTMLUListElement>("last-events"),
+  events: $<HTMLOListElement>("events"),
+  faults: $<HTMLOListElement>("faults"),
+  showMessages: $<HTMLInputElement>("show-messages"),
+  eventsPanel: $<HTMLDivElement>("p-events"),
   announce: $<HTMLDivElement>("announce"),
 };
 
@@ -67,6 +73,22 @@ const engine = new Engine(new URL("./worker.js", import.meta.url), {
     void open(params, snap?.step ?? 0, `${reason}. The run was reopened at the same step.`);
   },
 });
+
+const cluster = new ClusterView($<HTMLDivElement>("cluster"));
+// Clicking or dragging the trace seeks in virtual time; the worker keeps only
+// the newest of a burst of these (W4).
+const timeline = new Timeline($<HTMLDivElement>("timeline"), (t) => {
+  stop();
+  if (!opening) {
+    void apply(engine.call({ op: "gotoTime", t }));
+  }
+});
+tabs($<HTMLDivElement>("t-nodes").parentElement as HTMLElement, (id) => {
+  if (id === "p-events") {
+    void loadEvents();
+  }
+});
+ui.showMessages.addEventListener("change", () => void loadEvents());
 
 // ---------------------------------------------------------------- helpers
 
@@ -214,13 +236,12 @@ function render(s: Snapshot): void {
   });
   ui.nodes.replaceChildren(...rows);
 
-  const items = s.last.map((e) => {
-    const li = document.createElement("li");
-    const who = e.node !== undefined ? ` n${e.node}${e.peer !== undefined ? `→n${e.peer}` : ""}` : "";
-    li.textContent = `${seconds(e.t)} ${e.kind}${who} ${e.detail ?? ""}`;
-    return li;
-  });
-  ui.last.replaceChildren(...items);
+  cluster.draw(s, playing ? displayT : s.t);
+  timeline.setTime(playing ? displayT : s.t);
+  renderFaults(s);
+  if (!playing) {
+    void loadEvents();
+  }
 
   const running = s.state === "running";
   const vs = run.result.violationStep;
@@ -241,6 +262,63 @@ function enable(b: HTMLButtonElement, on: boolean): void {
     ui.position.focus();
   }
   b.disabled = !on;
+}
+
+function eventLine(e: Event): string {
+  const who = e.node !== undefined ? ` n${e.node}${e.peer !== undefined ? `→n${e.peer}` : ""}` : "";
+  return `${seconds(e.t)}  ${e.kind}${who} ${e.detail ?? ""}`;
+}
+
+function renderFaults(s: Snapshot): void {
+  const items = [...s.faults.schedule].reverse().filter((f) => f.kind !== "none" && f.kind !== "stop").map((f) => {
+    const li = document.createElement("li");
+    const who = f.node !== undefined ? ` n${f.node}${f.peer !== undefined ? `→n${f.peer}` : ""}` : "";
+    const sides = f.side !== undefined ? ` {${f.side.map((n) => `n${n}`).join(",")}} | {${(f.other ?? []).map((n) => `n${n}`).join(",")}}` : "";
+    const dur = f.dur !== undefined ? ` for ${seconds(f.dur)}` : "";
+    li.textContent = `${seconds(f.at)}  ${f.kind}${who}${sides}${dur}`;
+    li.classList.toggle("active", f.dur !== undefined && f.at + f.dur > s.t);
+    return li;
+  });
+  ui.faults.replaceChildren(...items);
+}
+
+// The Events tab shows the newest events up to the cursor. It is loaded only
+// while visible and paused, so it never slows playback down.
+let eventsWanted = 0;
+
+async function loadEvents(): Promise<void> {
+  if (ui.eventsPanel.hidden || snap === null) {
+    return;
+  }
+  const ticket = ++eventsWanted;
+  const skip = ui.showMessages.checked ? ["tick"] : ["send", "deliver", "drop", "tick", "deliver-deferred"];
+  let r: Response | null;
+  try {
+    r = await engine.call({ op: "events", from: -200, skip });
+  } catch (e) {
+    if (e instanceof EngineReset) {
+      return; // the reset handler reports it
+    }
+    throw e;
+  }
+  if (ticket !== eventsWanted || r === null || snap === null) {
+    return; // a newer request replaced this one
+  }
+  if (r.error !== undefined || r.events === undefined) {
+    const li = document.createElement("li");
+    li.textContent = `Could not load events: ${r.error ?? "no events in the answer"}`;
+    ui.events.replaceChildren(li);
+    return;
+  }
+  const step = snap.step;
+  const items = r.events.events.map((e) => {
+    const li = document.createElement("li");
+    li.textContent = eventLine(e);
+    li.className = `ev-${e.kind}${e.step === step ? " current" : ""}`;
+    return li;
+  });
+  ui.events.replaceChildren(...items);
+  ui.events.scrollTop = ui.events.scrollHeight; // the list only, never the page
 }
 
 // ---------------------------------------------------------------- engine calls
@@ -287,6 +365,7 @@ async function open(p: Params, atStep = 0, note = ""): Promise<void> {
     run = r.run;
     snap = null;
     renderOutcome(r.run);
+    timeline.setRun(r.run);
     render(r.snapshot);
     if (atStep > 0) {
       await apply(engine.call({ op: "goto", step: atStep }));
@@ -331,6 +410,8 @@ function frame(token: number, now: number): void {
   const speed = Number(ui.speed.value);
   displayT = Math.min(run.end, displayT + Math.min(now - lastFrame, MAX_FRAME_MS) * 1e6 * speed);
   lastFrame = now;
+  cluster.tick(snap, displayT);
+  timeline.setTime(displayT);
   if (snap.state !== "running") {
     stop();
     return;
@@ -355,9 +436,13 @@ function play(): void {
 }
 
 function stop(): void {
+  const was = playing;
   playing = false;
   loop++;
   ui.play.textContent = "▶ Play";
+  if (was && snap !== null) {
+    render(snap); // messages back at the cursor's time; events reload
+  }
 }
 
 function step(op: "forward" | "back", n: number): void {
@@ -419,7 +504,7 @@ ui.scrub.addEventListener("input", () => jump(Number(ui.scrub.value)));
 document.addEventListener("keydown", (e) => {
   const t = e.target instanceof Element ? e.target : document.body;
   // Form fields and the scrollable table keep their own keys.
-  if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, select, textarea, .table-wrap") !== null || run === null) {
+  if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, select, textarea, .table-wrap, #events") !== null || run === null) {
     return;
   }
   // A held key repeats about 30 times a second; each back re-runs from step 0,

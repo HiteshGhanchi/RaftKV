@@ -207,10 +207,10 @@ input[type="range"] { accent-color: var(--live); min-height: 2.25rem; }
 #outcome.violates { border-left: 3px solid var(--bad); padding-left: 0.75rem; }
 #outcome.passes { border-left: 3px solid var(--live); padding-left: 0.75rem; }
 
-.controls [role="group"] { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 0.75rem; }
-.controls label { display: inline-flex; gap: 0.5rem; align-items: center; color: var(--muted); }
+.bench [role="group"] { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 0.75rem; }
+.bench label { display: inline-flex; gap: 0.5rem; align-items: center; color: var(--muted); }
 #b-violation:not(:disabled) { color: var(--bad); border-color: var(--bad); }
-.controls .scrub { display: flex; gap: 0.75rem; align-items: center; }
+.bench .scrub { display: flex; gap: 0.75rem; align-items: center; }
 .scrub input { flex: 1; }
 
 /* ---------------------------------------------------------------- nodes table */
@@ -218,7 +218,7 @@ input[type="range"] { accent-color: var(--live); min-height: 2.25rem; }
 table.nodes { border-collapse: collapse; width: 100%; font: 0.92rem var(--mono); font-variant-numeric: tabular-nums; }
 .nodes th, .nodes td { border-bottom: 1px solid var(--line); padding: 0.45rem 0.6rem; text-align: left; white-space: nowrap; }
 .nodes thead th { color: var(--muted); font-weight: 500; border-bottom-color: var(--grid-strong); }
-.nodes td:last-child { white-space: normal; font-size: 0.82rem; color: var(--muted); }
+.nodes td:last-child { white-space: normal; min-width: 14rem; font-size: 0.82rem; color: var(--muted); }
 .nodes tbody tr { border-left: 3px solid transparent; }
 .nodes tr.role-leader { border-left-color: var(--live); background: var(--live-soft); }
 .nodes tr.role-leader td:nth-child(2) { color: var(--live); font-weight: 600; }
@@ -228,6 +228,66 @@ table.nodes { border-collapse: collapse; width: 100%; font: 0.92rem var(--mono);
 
 .events { font: 0.85rem var(--mono); padding-left: 1.25rem; color: var(--muted); }
 .events li { max-width: none; }
+
+
+/* ---------------------------------------------------------------- play layout */
+.play-grid[hidden] { display: none; }
+.play-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+@media (max-width: 960px) { .play-grid { grid-template-columns: minmax(0, 1fr); } }
+.legend { font-size: 0.85rem; }
+.key-leader { color: var(--live); }
+.key-fault { color: var(--fault); }
+.key-violation { color: var(--bad); }
+
+/* ---------------------------------------------------------------- cluster */
+.cluster-host { max-width: 30rem; margin: 0 auto; }
+svg.cluster { display: block; width: 100%; height: auto; }
+svg.cluster.violation { outline: 2px solid var(--bad); outline-offset: -2px; border-radius: 4px; }
+.cluster .link { stroke: var(--grid-strong); stroke-width: 1.5; }
+.cluster .link.slow { stroke: var(--fault); stroke-dasharray: 2 5; }
+.cluster .link.cut { stroke: var(--fault); stroke-dasharray: 7 6; }
+.cluster .cut-mark { fill: var(--fault); font: 700 18px var(--mono); }
+.cluster .badge { fill: var(--fault); font: 13px var(--mono); }
+.cluster .msg { fill: var(--live); }
+.cluster .msg.heartbeat { fill: none; stroke: var(--live); stroke-width: 1.5; }
+.cluster .msg.vote { fill: var(--fault); }
+.cluster .msg.snap { fill: var(--text); }
+.cluster .node circle { fill: var(--panel); stroke: var(--line); stroke-width: 2; }
+.cluster .node text { fill: var(--text); }
+.cluster .node-id { font: 600 15px var(--mono); }
+.cluster .node-sub { font: 12px var(--mono); fill: var(--muted) !important; }
+.cluster .node.leader circle { stroke: var(--live); stroke-width: 3; fill: color-mix(in srgb, var(--live) 12%, var(--panel)); }
+.cluster .node.leader .node-id { fill: var(--live); }
+.cluster .node.candidate circle { stroke: var(--live); stroke-dasharray: 5 4; }
+.cluster .node.down circle { stroke: var(--muted); stroke-dasharray: 2 4; fill: var(--ground); }
+.cluster .node.down text { fill: var(--muted); }
+.cluster .node.paused circle { stroke: var(--fault); }
+
+/* ---------------------------------------------------------------- the trace */
+.timeline-host { margin: 0.75rem 0 0.25rem; border: 1px solid var(--grid-strong); background: var(--ground); }
+svg.timeline { display: block; width: 100%; height: 7.5rem; cursor: crosshair; touch-action: none; }
+.timeline line, .timeline path { vector-effect: non-scaling-stroke; }
+.timeline .grat { stroke: var(--grid); stroke-width: 1; }
+.timeline .settle { fill: var(--grid); opacity: 0.45; }
+.timeline .trace { fill: none; stroke: var(--live); stroke-width: 1.5; stroke-linejoin: round; }
+.timeline .mk-leader { stroke: var(--live); stroke-width: 2; }
+.timeline .mk-fault { stroke: var(--fault); stroke-width: 2; }
+.timeline .mk-violation { stroke: var(--bad); stroke-width: 2; }
+.timeline .cursor { stroke: var(--text); stroke-width: 1.5; }
+
+/* ---------------------------------------------------------------- tabs */
+.side { min-width: 0; }
+.tablist { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin-bottom: 0.75rem; }
+.tablist [role="tab"] { border: 1px solid transparent; border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: transparent; color: var(--muted); }
+.tablist [role="tab"][aria-selected="true"] { color: var(--text); border-color: var(--line); background: var(--panel); margin-bottom: -1px; }
+[role="tabpanel"]:focus-visible { outline-offset: 2px; }
+.check { display: inline-flex; gap: 0.5rem; align-items: center; min-height: 2.25rem; }
+.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--live); }
+#events { max-height: 26rem; overflow-y: auto; }
+#events li.current { color: var(--text); background: var(--live-soft); }
+#events li.ev-violation { color: var(--bad); }
+#events li.ev-fault, #events li.ev-crash, #events li.ev-partition, #events li.ev-pause { color: var(--fault); }
+#faults li.active { color: var(--fault); }
 
 /* Notebook pages read like notes: serif body text on Learn pages. */
 :root[data-theme-lock="notebook"] main { font-family: var(--serif); font-size: 1.06rem; line-height: 1.65; }

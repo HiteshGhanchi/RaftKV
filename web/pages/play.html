@@ -11,9 +11,16 @@
 <p id="engine-status" role="status">Loading the engine…</p>
 <p id="outcome"></p>
 
-<section id="controls" class="controls instrument" aria-label="Run position and playback" hidden>
+<div id="controls" class="play-grid" hidden>
+<section class="instrument bench" aria-label="Run position and playback">
 <p id="position" class="readout" tabindex="-1" aria-describedby="position-sub"></p>
 <p id="position-sub" class="readout-sub"></p>
+<div id="cluster" class="cluster-host"></div>
+<div id="timeline" class="timeline-host"></div>
+<p class="note legend">The trace is the shadow run's network traffic over time. Ticks mark
+<span class="key-leader">leader elections</span>, <span class="key-fault">faults</span> and
+<span class="key-violation">the violation</span>; the shaded end is the settle period, after
+faults stop. Click or drag the trace to move there.</p>
 <div role="group" aria-label="Playback">
 <button type="button" id="b-start" aria-keyshortcuts="Home">⏮ Start</button>
 <button type="button" id="b-back" aria-keyshortcuts="ArrowLeft">◀ Back</button>
@@ -29,13 +36,20 @@
 <option value="1">1×</option>
 </select></label>
 </div>
-<label class="scrub">Position <input type="range" id="scrub" min="0" max="0" value="0"></label>
+<label class="scrub">Step <input type="range" id="scrub" min="0" max="0" value="0"></label>
 <p class="note">Keys: Space plays or pauses, → steps, ← goes back, Shift with an arrow moves 10 steps, Home goes to the start, v jumps to the violation.</p>
 </section>
 
-<h2 id="nodes-title">Nodes</h2>
+<section class="side" aria-label="Details at the cursor">
+<div role="tablist" aria-label="Details" class="tablist">
+<button type="button" role="tab" id="t-nodes" aria-controls="p-nodes" aria-selected="true">Nodes</button>
+<button type="button" role="tab" id="t-events" aria-controls="p-events" aria-selected="false">Events</button>
+<button type="button" role="tab" id="t-faults" aria-controls="p-faults" aria-selected="false">Faults</button>
+</div>
+
+<div id="p-nodes" role="tabpanel" aria-labelledby="t-nodes" tabindex="0">
 <p class="note">Role: L leader, C candidate, F follower. Log tail: index:term, and · marks a no-op.</p>
-<div class="table-wrap" role="region" aria-labelledby="nodes-title" tabindex="0">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Nodes table, scrolls sideways">
 <table class="nodes">
 <caption class="visually-hidden">Nodes at the cursor</caption>
 <thead><tr>
@@ -46,8 +60,20 @@
 <tbody id="nodes-body"></tbody>
 </table>
 </div>
+</div>
 
-<h2>Events of the last step</h2>
-<ul id="last-events" class="events"></ul>
+<div id="p-events" role="tabpanel" aria-labelledby="t-events" tabindex="0" hidden>
+<label class="check"><input type="checkbox" id="show-messages"> Show message sends and deliveries</label>
+<p class="note">The latest 200 events up to the cursor; the current step's events are marked.</p>
+<ol id="events" class="events" tabindex="0" aria-label="Events up to the cursor"></ol>
+</div>
+
+<div id="p-faults" role="tabpanel" aria-labelledby="t-faults" tabindex="0" hidden>
+<p class="note">Faults injected so far, newest first.</p>
+<ol id="faults" class="events" reversed></ol>
+</div>
+</section>
+</div>
+
 <div id="announce" class="visually-hidden" aria-live="polite"></div>
 <noscript><p>This page needs JavaScript and WebAssembly to run the simulator.</p></noscript>

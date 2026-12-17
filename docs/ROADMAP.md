@@ -114,7 +114,7 @@ Measurement tools: `./bin/raftlab-chaos -overhead -seeds 500` (tracing cost) and
 | P8.2a swarm testing | built and measured, not the default | `docs/BUGZOO.md` |
 | **P8.1 automatic mutation testing** (`raft/`) | **done** | `docs/MUTANTS.md`, section 5 |
 | **P8.1 for `storage/` and `kv/`** | **done** | section 5 |
-| **P2 browser site** | M1 done (JSON bridge, wasm build, native/wasm parity in CI); M2 done (TypeScript worker and engine client, site generator, play page with Nodes table); M3 next | `docs/design/P2-browser.md` |
+| **P2 browser site** | M1 done (JSON bridge, wasm build, native/wasm parity in CI); M2 done (TypeScript worker and engine client, site generator, play page with Nodes table); M3 done (SVG cluster view with messages moving in virtual time, scope-trace timeline with shadow-run markers, Events and Faults panels); M4 next | `docs/design/P2-browser.md` |
 | Ownership exercises (re-implement four core functions) | not started | `docs/BUILD_GUIDE.md` steps 6–8, `docs/OWNERSHIP.md` |
 
 History of how each part was built, with problems and fixes: `docs/JOURNAL.md`.

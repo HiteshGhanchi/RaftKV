@@ -111,7 +111,7 @@ func (b *Bridge) Do(r Request) (resp Response) {
 	case "node":
 		return b.node(r.ID)
 	case "events":
-		return Response{Events: events(s.Events(), r.From, r.Limit, r.Kinds)}
+		return Response{Events: events(s.Events(), r.From, r.Limit, r.Kinds, r.Skip)}
 	case "result":
 		res := b.run.Result
 		return Response{Result: &res}
@@ -248,8 +248,21 @@ func (b *Bridge) open(r Request) Response {
 	if err != nil {
 		return Response{Error: err.Error()}
 	}
-	// The shadow run goes to the end once, so the page knows the outcome up front.
-	res := harness.Run(o)
+	// The shadow run goes to the end once, so the page knows the outcome up
+	// front and can mark the timeline. Watching its events does not change it.
+	var markers []Marker
+	activity := make([]int, ActivityBuckets)
+	end := o.Duration + o.Settle
+	shadow := o
+	shadow.Sink = func(e sim.Event) {
+		if m, ok := marker(e); ok {
+			markers = append(markers, m)
+		}
+		if e.Kind == "deliver" && end > 0 {
+			activity[min(ActivityBuckets-1, int(int64(e.At)*ActivityBuckets/int64(end)))]++
+		}
+	}
+	res := harness.Run(shadow)
 	run := &Run{
 		Seed:      strconv.FormatUint(o.Seed, 10),
 		Mutations: o.Mutations.String(),
@@ -260,9 +273,46 @@ func (b *Bridge) open(r Request) Response {
 		Settle:    int64(o.Settle),
 		End:       int64(o.Duration + o.Settle),
 		Result:    result(res),
+		Markers:   thin(markers, MaxMarkers),
+		Activity:  activity,
+	}
+	if run.Markers == nil {
+		run.Markers = []Marker{}
 	}
 	b.s, b.run = debug.Open(o), run
 	return Response{Run: run, Snapshot: b.snapshot()}
+}
+
+// marker picks the events the timeline shows.
+func marker(e sim.Event) (Marker, bool) {
+	m := Marker{Step: e.Step, T: int64(e.At), Node: e.Node, Detail: e.Detail}
+	switch {
+	case e.Kind == "role" && e.Detail == "Leader":
+		m.Kind, m.Detail = "leader", ""
+	case e.Kind == "crash" || e.Kind == "partition" || e.Kind == "block" || e.Kind == "slow" || e.Kind == "pause":
+		// The events that apply a fault (harness/schedule.go apply), not the
+		// scheduler's timer, which also fires for "none" and "stop".
+		m.Kind, m.Detail = "fault", e.Kind
+	case e.Kind == "violation":
+		m.Kind = "violation"
+	default:
+		return Marker{}, false
+	}
+	return m, true
+}
+
+// thin keeps at most max markers spread evenly over the run, so a long run
+// still shows its end. The violation is the last event of a failing run
+// (the run stops there), so it is always kept.
+func thin(ms []Marker, max int) []Marker {
+	if len(ms) <= max {
+		return ms
+	}
+	out := make([]Marker, 0, max)
+	for i := 0; i < max-1; i++ {
+		out = append(out, ms[i*(len(ms)-1)/(max-1)])
+	}
+	return append(out, ms[len(ms)-1])
 }
 
 func result(r harness.Result) Result {
@@ -321,6 +371,10 @@ func (b *Bridge) snapshot() *Snapshot {
 	for _, e := range s.LastEvents() {
 		snap.Last = append(snap.Last, event(e))
 	}
+	snap.Links = Links{Blocked: [][2]uint64{}, Slow: sm.Slow()}
+	for _, l := range sm.Blocked() {
+		snap.Links.Blocked = append(snap.Links.Blocked, [2]uint64{l[0], l[1]})
+	}
 	sched := sm.Schedule()
 	snap.Faults = FaultsState{Schedule: make([]Fault, 0, len(sched))}
 	for _, f := range sched {
@@ -360,17 +414,37 @@ func event(e sim.Event) Event {
 // MaxEventsPage caps one events response; the full stream is megabytes.
 const MaxEventsPage = 1000
 
-func events(all []sim.Event, from, limit int, kinds []string) *Events {
+func events(all []sim.Event, from, limit int, kinds, skip []string) *Events {
 	if limit <= 0 || limit > MaxEventsPage {
 		limit = MaxEventsPage
 	}
-	want := map[string]bool{}
+	want, drop := map[string]bool{}, map[string]bool{}
 	for _, k := range kinds {
 		want[k] = true
 	}
-	out := &Events{From: max(from, 0), Total: len(all), Events: []Event{}}
-	for i := out.From; i < len(all) && len(out.Events) < limit; i++ {
-		if len(want) == 0 || want[all[i].Kind] {
+	for _, k := range skip {
+		drop[k] = true
+	}
+	keep := func(e sim.Event) bool { return (len(want) == 0 || want[e.Kind]) && !drop[e.Kind] }
+	out := &Events{Total: len(all), Events: []Event{}}
+	if from < 0 {
+		// The last -from matching events, oldest first.
+		n := min(-from, limit)
+		i := len(all) - 1
+		for ; i >= 0 && len(out.Events) < n; i-- {
+			if keep(all[i]) {
+				out.Events = append(out.Events, event(all[i]))
+			}
+		}
+		out.From = i + 1
+		for a, b := 0, len(out.Events)-1; a < b; a, b = a+1, b-1 {
+			out.Events[a], out.Events[b] = out.Events[b], out.Events[a]
+		}
+		return out
+	}
+	out.From = from
+	for i := from; i < len(all) && len(out.Events) < limit; i++ {
+		if keep(all[i]) {
 			out.Events = append(out.Events, event(all[i]))
 		}
 	}

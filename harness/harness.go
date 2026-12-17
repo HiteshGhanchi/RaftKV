@@ -335,6 +335,25 @@ func (s *Sim) Schedule() []Fault { return s.c.sched.Faults }
 // InFlight lists messages sent but not yet delivered or dropped.
 func (s *Sim) InFlight() []sim.InFlight { return s.c.net.InFlight() }
 
+// Blocked lists the directed links whose messages are dropped by a partition
+// or a one-way block, in node-id order. Read-only: no random draws, no map
+// iteration that reaches the output.
+func (s *Sim) Blocked() [][2]raft.NodeID {
+	c := s.c
+	var out [][2]raft.NodeID
+	for _, from := range c.ids {
+		for _, to := range c.ids {
+			if from != to && c.net.Blocked(from, to) {
+				out = append(out, [2]raft.NodeID{from, to})
+			}
+		}
+	}
+	return out
+}
+
+// Slow reports whether a delay spike is in effect. Read-only.
+func (s *Sim) Slow() bool { return s.c.net.Config() != s.c.opt.Net }
+
 // LogEntry is one entry of a node's log as the debugger shows it.
 type LogEntry struct {
 	Index, Term uint64

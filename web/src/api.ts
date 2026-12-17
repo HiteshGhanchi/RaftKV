@@ -24,10 +24,11 @@ export interface Request {
   set?: string[];
   // node
   id?: number;
-  // events
+  // events: from >= 0 pages forward; from < 0 returns the last -from events
   from?: number;
   limit?: number;
   kinds?: string[];
+  skip?: string[];
   // parity
   start?: string;
   count?: number;
@@ -71,6 +72,16 @@ export interface Run {
   settle: number;
   end: number;
   result: Result;
+  markers: Marker[];
+  activity: number[]; // deliveries per 1/200 of [0, end], from the shadow run
+}
+
+export interface Marker {
+  step: number;
+  t: number;
+  kind: string; // "leader", "fault" or "violation"
+  node?: number;
+  detail?: string;
 }
 
 export interface Result {
@@ -96,6 +107,12 @@ export interface Snapshot {
   inflight: Message[];
   last: Event[];
   faults: FaultsState;
+  links: Links;
+}
+
+export interface Links {
+  blocked: number[][]; // directed links [from, to] that drop every message
+  slow: boolean;
 }
 
 export interface Node {

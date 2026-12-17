@@ -33,10 +33,12 @@ type Request struct {
 	Set []string `json:"set,omitempty"`
 	// node
 	ID uint64 `json:"id,omitempty"`
-	// events
+	// events: from >= 0 pages forward from that index; from < 0 returns the
+	// last -from matching events. kinds keeps only those kinds, skip drops kinds.
 	From  int      `json:"from,omitempty"`
 	Limit int      `json:"limit,omitempty"`
 	Kinds []string `json:"kinds,omitempty"`
+	Skip  []string `json:"skip,omitempty"`
 	// parity
 	Start  string   `json:"start,omitempty"`
 	Count  int      `json:"count,omitempty"`
@@ -88,7 +90,29 @@ type Run struct {
 	Settle    int64  `json:"settle"`
 	End       int64  `json:"end"` // Duration + Settle: the run ends here
 	Result    Result `json:"result"`
+	// Markers are moments of the whole run, from the shadow run, for the
+	// timeline: leader elections, faults and the violation. At most MaxMarkers.
+	Markers []Marker `json:"markers"`
+	// Activity counts message deliveries in ActivityBuckets equal slices of
+	// [0, End], from the shadow run: the signal the timeline draws as a trace.
+	Activity []int `json:"activity"`
 }
+
+// ActivityBuckets is the resolution of Run.Activity.
+const ActivityBuckets = 200
+
+// Marker is one moment of the run worth showing on the timeline.
+type Marker struct {
+	Step   uint64 `json:"step"`
+	T      int64  `json:"t"`
+	Kind   string `json:"kind"` // "leader", "fault" or "violation"
+	Node   uint64 `json:"node,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// MaxMarkers bounds the markers of one run. Over it they are thinned evenly,
+// keeping the last one (the violation, when there is one).
+const MaxMarkers = 500
 
 // Result summarises a finished run.
 type Result struct {
@@ -115,6 +139,13 @@ type Snapshot struct {
 	InFlight  []Message   `json:"inflight"`
 	Last      []Event     `json:"last"` // events of the most recent step
 	Faults    FaultsState `json:"faults"`
+	Links     Links       `json:"links"`
+}
+
+// Links is the state of the network at the cursor.
+type Links struct {
+	Blocked [][2]uint64 `json:"blocked"` // directed links that drop every message, sorted
+	Slow    bool        `json:"slow"`    // a delay spike is in effect
 }
 
 // Node is one node at the cursor. LogTail holds at most TailLen entries; the

@@ -13,6 +13,7 @@ import (
 	"raftlab/debug"
 	"raftlab/harness"
 	"raftlab/mutation"
+	"raftlab/sim"
 )
 
 func call(t *testing.T, b *Bridge, req string) Response {
@@ -368,5 +369,134 @@ func TestBridge_VersionListsMutations(t *testing.T) {
 	r := mustOK(t, New(), `{"op":"version"}`)
 	if len(r.Version.Mutations) != len(mutation.All) || r.Version.Mutations[0].Name != "commit-prev-term" || r.Version.Mutations[0].Rule == "" {
 		t.Fatalf("mutations %+v", r.Version.Mutations)
+	}
+}
+
+// The timeline markers come from the shadow run: they end with the violation
+// at the step the result announces, and leaders and faults come before it.
+func TestBridge_MarkersFromShadowRun(t *testing.T) {
+	r := mustOK(t, New(), `{"op":"open","seed":"151","mutation":"commit-prev-term"}`)
+	ms := r.Run.Markers
+	if len(ms) == 0 || len(ms) > MaxMarkers {
+		t.Fatalf("%d markers", len(ms))
+	}
+	last := ms[len(ms)-1]
+	if last.Kind != "violation" || last.Step != r.Run.Result.ViolationStep {
+		t.Fatalf("last marker %+v, want the violation at step %d", last, r.Run.Result.ViolationStep)
+	}
+	kinds := map[string]int{}
+	for i, m := range ms {
+		kinds[m.Kind]++
+		if i > 0 && m.Step < ms[i-1].Step {
+			t.Fatalf("markers out of order at %d", i)
+		}
+	}
+	if kinds["leader"] == 0 || kinds["fault"] == 0 {
+		t.Fatalf("marker kinds %v, want leaders and faults", kinds)
+	}
+	// One fault marker per fault that was applied, none for "none" or "stop".
+	applied := 0
+	b := New()
+	mustOK(t, b, `{"op":"open","seed":"151","mutation":"commit-prev-term"}`)
+	for _, f := range mustOK(t, b, `{"op":"goto","step":1000000}`).Snapshot.Faults.Schedule {
+		if f.Kind != "none" && f.Kind != "stop" {
+			applied++
+		}
+	}
+	if kinds["fault"] != applied {
+		t.Fatalf("%d fault markers, %d faults applied", kinds["fault"], applied)
+	}
+	// The same seed opened twice gives the same markers (no hidden state).
+	again := mustOK(t, New(), `{"op":"open","seed":"151","mutation":"commit-prev-term"}`)
+	if len(again.Run.Markers) != len(ms) || again.Run.Markers[0] != ms[0] {
+		t.Fatal("markers differ between two opens of the same run")
+	}
+}
+
+func TestThinKeepsEndsAndCap(t *testing.T) {
+	var ms []Marker
+	for i := 0; i < 1234; i++ {
+		ms = append(ms, Marker{Step: uint64(i)})
+	}
+	got := thin(ms, 500)
+	if len(got) != 500 || got[0].Step != 0 || got[499].Step != 1233 {
+		t.Fatalf("len %d, first %d, last %d", len(got), got[0].Step, got[len(got)-1].Step)
+	}
+	if len(thin(ms[:10], 500)) != 10 {
+		t.Fatal("thinned a short list")
+	}
+}
+
+// Blocked links in the snapshot agree with the simulator's network.
+func TestBridge_LinksFollowPartitions(t *testing.T) {
+	b := New()
+	mustOK(t, b, `{"op":"open","seed":"151","mutation":"commit-prev-term"}`)
+	sawBlocked, sawSlow := false, false
+	for i := 0; i < 400; i++ {
+		s := mustOK(t, b, `{"op":"forward","n":10}`).Snapshot
+		sm := b.s.Sim()
+		if len(s.Links.Blocked) != len(sm.Blocked()) || s.Links.Slow != sm.Slow() {
+			t.Fatalf("step %d: links %+v disagree with the simulator", s.Step, s.Links)
+		}
+		sawBlocked = sawBlocked || len(s.Links.Blocked) > 0
+		sawSlow = sawSlow || s.Links.Slow
+		if s.State != "running" {
+			break
+		}
+	}
+	if !sawBlocked || !sawSlow {
+		t.Fatalf("seed 151 never showed a partition (%v) or a slow network (%v)", sawBlocked, sawSlow)
+	}
+}
+
+// from < 0 returns the newest matching events, oldest first; skip drops kinds.
+func TestBridge_EventsTail(t *testing.T) {
+	b := New()
+	mustOK(t, b, `{"op":"open","seed":"151","mutation":"commit-prev-term"}`)
+	mustOK(t, b, `{"op":"goto","step":2000}`)
+	all := b.s.Events()
+	e := mustOK(t, b, `{"op":"events","from":-50,"skip":["send","deliver","tick"]}`).Events
+	if len(e.Events) != 50 || e.Total != len(all) {
+		t.Fatalf("%d events of %d, want 50", len(e.Events), e.Total)
+	}
+	for i, ev := range e.Events {
+		if ev.Kind == "send" || ev.Kind == "deliver" || ev.Kind == "tick" {
+			t.Fatalf("skip let %q through", ev.Kind)
+		}
+		if i > 0 && ev.Step < e.Events[i-1].Step {
+			t.Fatal("tail not in order")
+		}
+	}
+	// The newest kept event is the newest event of those kinds overall.
+	for i := len(all) - 1; i >= 0; i-- {
+		if k := all[i].Kind; k != "send" && k != "deliver" && k != "tick" {
+			if got := e.Events[len(e.Events)-1]; got.Step != all[i].Step || got.Kind != k {
+				t.Fatalf("newest event %+v, want step %d %s", got, all[i].Step, k)
+			}
+			break
+		}
+	}
+}
+
+// Activity counts every delivery of the shadow run.
+func TestBridge_ActivityCountsDeliveries(t *testing.T) {
+	r := mustOK(t, New(), `{"op":"open","seed":"1"}`)
+	if len(r.Run.Activity) != ActivityBuckets {
+		t.Fatalf("%d buckets", len(r.Run.Activity))
+	}
+	o := harness.DefaultOptions(1)
+	n := 0
+	o.Sink = func(e sim.Event) {
+		if e.Kind == "deliver" {
+			n++
+		}
+	}
+	harness.Run(o)
+	sum := 0
+	for _, c := range r.Run.Activity {
+		sum += c
+	}
+	if sum != n || n == 0 {
+		t.Fatalf("activity sums to %d, the run delivered %d messages", sum, n)
 	}
 }
