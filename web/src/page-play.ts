@@ -31,6 +31,7 @@ const ui = {
   speed: $<HTMLSelectElement>("speed"),
   scrub: $<HTMLInputElement>("scrub"),
   position: $<HTMLParagraphElement>("position"),
+  positionSub: $<HTMLParagraphElement>("position-sub"),
   nodes: $<HTMLTableSectionElement>("nodes-body"),
   last: $<HTMLUListElement>("last-events"),
   announce: $<HTMLDivElement>("announce"),
@@ -174,6 +175,8 @@ function renderOutcome(r: Run): void {
     text += `The full run fails ${res.property}, which is checked once the run ends.`;
   }
   ui.outcome.textContent = text;
+  ui.outcome.classList.toggle("violates", res.property !== "");
+  ui.outcome.classList.toggle("passes", res.property === "");
   ui.scrub.max = String(res.steps);
 }
 
@@ -183,8 +186,11 @@ function render(s: Snapshot): void {
   }
   const news = changes(snap, s);
   snap = s;
-  const state = s.state === "violation" ? `VIOLATION: ${s.violation ?? ""}` : s.state;
-  ui.position.textContent = `Step ${s.step} of ${run.result.steps} · t = ${seconds(s.t)} · ${state}`;
+  ui.position.textContent = `Step ${s.step.toLocaleString("en")} of ${run.result.steps.toLocaleString("en")}`;
+  ui.position.classList.toggle("violation", s.state === "violation");
+  ui.position.classList.toggle("done", s.state === "done");
+  const state = s.state === "violation" ? `violation: ${s.violation ?? ""}` : s.state;
+  ui.positionSub.textContent = `t = ${seconds(s.t)}, ${state}`;
   if (!dragging) {
     ui.scrub.value = String(s.step);
   }

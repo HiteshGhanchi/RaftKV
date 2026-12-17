@@ -1,10 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{{if .Theme}} data-theme="{{.Theme}}" data-theme-lock="{{.Theme}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{{.Title}} · raftlab</title>
 <meta name="description" content="{{.Description}}">
+<script>
+// Apply the remembered theme before the first paint. Pages that pin a theme keep it.
+try {
+  var t = localStorage.getItem("raftlab-theme");
+  if ((t === "lab" || t === "notebook") && !document.documentElement.hasAttribute("data-theme-lock")) {
+    document.documentElement.setAttribute("data-theme", t);
+  }
+} catch (e) {}
+</script>
 <link rel="stylesheet" href="{{.Root}}styles/site.css">
 {{- if .Script}}
 <script type="module" src="{{.Root}}js/{{.Script}}.js"></script>
@@ -21,6 +31,9 @@
 {{- end}}
 </ul>
 </nav>
+{{- if not .Theme}}
+<button type="button" class="theme-toggle" id="theme-toggle" hidden>Notebook view</button>
+{{- end}}
 </header>
 <main id="main">
 {{.Content}}
@@ -28,5 +41,35 @@
 <footer>
 <p>Engine {{.Engine}} · <a href="{{.Source}}">Source</a></p>
 </footer>
+{{- if not .Theme}}
+<script>
+(function () {
+  // Shown only when this script runs. A choice that matches the system is
+  // not stored, so the page goes back to following the system.
+  var root = document.documentElement, b = document.getElementById("theme-toggle");
+  var dark = matchMedia("(prefers-color-scheme: dark)");
+  function system() { return dark.matches ? "lab" : "notebook"; }
+  function current() { return root.getAttribute("data-theme") || system(); }
+  function label() { b.textContent = current() === "notebook" ? "Lab view" : "Notebook view"; }
+  function set(t) {
+    try {
+      if (t === system()) { root.removeAttribute("data-theme"); localStorage.removeItem("raftlab-theme"); }
+      else { root.setAttribute("data-theme", t); localStorage.setItem("raftlab-theme", t); }
+    } catch (e) { root.setAttribute("data-theme", t); }
+    label();
+  }
+  b.hidden = false;
+  b.addEventListener("click", function () { set(current() === "notebook" ? "lab" : "notebook"); });
+  dark.addEventListener("change", label);
+  addEventListener("storage", function (e) {
+    if (e.key !== "raftlab-theme") return;
+    if (e.newValue === "lab" || e.newValue === "notebook") root.setAttribute("data-theme", e.newValue);
+    else root.removeAttribute("data-theme");
+    label();
+  });
+  label();
+})();
+</script>
+{{- end}}
 </body>
 </html>

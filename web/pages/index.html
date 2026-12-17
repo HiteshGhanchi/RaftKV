@@ -1,13 +1,20 @@
 <!-- title: Home -->
 <!-- description: A Raft key-value store running in a deterministic simulator, in your browser. -->
-<h1>raftlab</h1>
-<p>raftlab is a Raft key-value store written in Go, tested inside a deterministic simulator that
-injects crashes, partitions, pauses and slow networks. This site runs the same simulator, compiled to
-WebAssembly, in your browser.</p>
-<p>A run is fixed by its seed: the same seed gives the same events, in the same order, with the same
-result, here and in the test suite. CI checks that the browser build and the native build produce
-identical trace hashes.</p>
+<section class="hero">
+<h1>Break Raft on purpose, then watch it happen.</h1>
+<p class="lede">raftlab is a Raft key-value store written in Go and tested inside a deterministic
+simulator that crashes nodes, cuts the network, pauses machines and slows messages down. This site
+runs that same simulator, compiled to WebAssembly, in your browser.</p>
 <ul class="actions">
+<li><a class="button primary" href="play.html#seed=151&amp;mutation=commit-prev-term">Watch a bug break safety</a></li>
 <li><a class="button" href="play.html#seed=1">Run seed 1 with correct code</a></li>
-<li><a class="button" href="play.html#seed=151&amp;mutation=commit-prev-term">Watch a deliberate bug break safety (seed 151)</a></li>
 </ul>
+</section>
+<h2>Every run is an experiment you can repeat</h2>
+<p>A run is fixed by its seed: the same seed gives the same events, in the same order, with the same
+result, here and in the project's test suite. CI checks that the browser build and the native build
+produce identical trace hashes, so what you watch here is exactly what the tests saw.</p>
+<h2>Eight deliberate bugs</h2>
+<p>The engine carries eight switches, each turning off one rule of the protocol, such as committing an
+entry from an earlier term by counting replicas. Pick one on the play page and see which seed breaks
+which safety property, and at which step.</p>

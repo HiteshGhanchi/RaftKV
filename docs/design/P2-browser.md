@@ -388,6 +388,32 @@ Learn scenarios (`web/scenarios/*.json`) are repros plus a step and an assertion
 "leader 2 at step 812". A Go test checks every assertion, so captions cannot go stale silently when
 seeds move.
 
+### Visual theme (chosen by the owner on 2026-12-17)
+
+Two looks for one idea: the simulator is a bench instrument, and the notes are kept in an
+engineering notebook beside it.
+
+| | Lab (dark) | Notebook (light, and always on Learn pages) |
+|---|---|---|
+| Ground | warm bench `#1b1813`, graticule lines `#2c271f` | computation-pad green `#e9efe2`, grid `#d3e0cd` |
+| Text | `#e2dccb`, muted `#a59c88` | pencil `#262b25`, muted `#4f574c` |
+| Healthy / leader | phosphor green `#6ff59a` | ink blue `#1d3a7a` |
+| Fault | amber `#f2a93b` | amber ink `#7a4f00` |
+| Violation | signal red `#ff6b5b` | red pen `#b3261e` |
+| Headings | monospace | serif (Charter, Cambria, Georgia) |
+
+- Readouts (step, time, terms, log entries) are monospace in both themes.
+- Colour always means something: green only on what is live (the leader, the trace, the readout),
+  amber only on faults, red only on violations. Roles are also shown by letter.
+- The one bold element is the play page's front panel: a framed instrument with a graticule behind
+  the step readout. In M3 the timeline becomes a scope trace on the same panel.
+- System fonts only, so no font downloads and nothing sent to a font host.
+- The theme follows `prefers-color-scheme`; a header toggle overrides it and is remembered in
+  `localStorage`. Pages can pin the notebook with a `<!-- theme: notebook -->` header.
+- Text colours meet WCAG AA (4.5:1) on the ground, the panel and the tinted table rows, and control
+  borders (`--control`) reach 3:1 (WCAG 1.4.11), checked with a contrast script on 2026-12-17.
+- A theme choice that matches the system setting is not stored, so the page follows the system again.
+
 ### Accessibility and mobile basics
 
 - **Nodes table.** A text table holds the same state as the SVG and is the primary representation

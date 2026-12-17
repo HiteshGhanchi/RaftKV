@@ -11,6 +11,7 @@
 //	<!-- title: Play -->
 //	<!-- description: ... -->
 //	<!-- script: page-play -->
+//	<!-- theme: notebook -->   (optional: pin a theme, as Learn pages do)
 //
 // The generator wraps it in web/layout.html, copies web/styles, web/dist/js
 // and the WebAssembly engine, then fails if an internal link is broken or the
@@ -70,9 +71,9 @@ type navLink struct {
 }
 
 type pageData struct {
-	Title, Description, Script, Root, Engine, Source string
-	Nav                                              []navLink
-	Content                                          template.HTML
+	Title, Description, Script, Theme, Root, Engine, Source string
+	Nav                                                     []navLink
+	Content                                                 template.HTML
 }
 
 // Report is what a build produced.
@@ -218,6 +219,11 @@ func writePage(c Config, layout *template.Template, page string, exists map[stri
 			d.Description = m[2]
 		case "script":
 			d.Script = m[2]
+		case "theme":
+			if m[2] != "notebook" && m[2] != "lab" {
+				return fail(fmt.Errorf("theme %q: want notebook or lab", m[2]))
+			}
+			d.Theme = m[2]
 		default:
 			return fail(fmt.Errorf("unknown header %q", m[1]))
 		}

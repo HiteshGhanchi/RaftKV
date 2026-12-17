@@ -132,3 +132,25 @@ func TestSite_ScriptedPagesNeedTheEngine(t *testing.T) {
 		t.Fatal("built pages that run the engine without the engine")
 	}
 }
+
+// A page can pin a theme; then it gets no toggle. Other values are refused.
+func TestSite_ThemeHeader(t *testing.T) {
+	web, wasm := fakeWeb(t)
+	write(t, filepath.Join(web, "pages", "notes.html"), "<!-- title: Notes -->\n<!-- description: x -->\n<!-- theme: notebook -->\n<p>x</p>\n")
+	out := filepath.Join(t.TempDir(), "site")
+	if _, err := Build(Config{Web: web, Wasm: wasm, Out: out}); err != nil {
+		t.Fatal(err)
+	}
+	notes, _ := os.ReadFile(filepath.Join(out, "notes.html"))
+	play, _ := os.ReadFile(filepath.Join(out, "play.html"))
+	if !strings.Contains(string(notes), `data-theme-lock="notebook"`) || strings.Contains(string(notes), `id="theme-toggle"`) {
+		t.Error("a pinned page lacks the lock or still has the toggle")
+	}
+	if !strings.Contains(string(play), `id="theme-toggle"`) || strings.Contains(string(play), `data-theme-lock="`) {
+		t.Error("an ordinary page lacks the toggle or is pinned")
+	}
+	write(t, filepath.Join(web, "pages", "notes.html"), "<!-- title: Notes -->\n<!-- description: x -->\n<!-- theme: dark -->\n<p>x</p>\n")
+	if _, err := Build(Config{Web: web, Wasm: wasm, Out: filepath.Join(t.TempDir(), "site")}); err == nil {
+		t.Fatal("accepted theme: dark")
+	}
+}

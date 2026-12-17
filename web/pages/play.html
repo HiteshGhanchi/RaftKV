@@ -5,13 +5,15 @@
 <form id="open" class="open">
 <label>Seed <input id="seed" name="seed" inputmode="numeric" autocomplete="off" size="8" required></label>
 <label>Code <select id="mutation" name="mutation" aria-describedby="rule"><option value="">correct</option></select></label>
-<button type="submit">Open</button>
+<button type="submit">Open run</button>
 </form>
 <p id="rule" class="note"></p>
 <p id="engine-status" role="status">Loading the engine…</p>
 <p id="outcome"></p>
 
-<div id="controls" class="controls" hidden>
+<section id="controls" class="controls instrument" aria-label="Run position and playback" hidden>
+<p id="position" class="readout" tabindex="-1" aria-describedby="position-sub"></p>
+<p id="position-sub" class="readout-sub"></p>
 <div role="group" aria-label="Playback">
 <button type="button" id="b-start" aria-keyshortcuts="Home">⏮ Start</button>
 <button type="button" id="b-back" aria-keyshortcuts="ArrowLeft">◀ Back</button>
@@ -28,9 +30,8 @@
 </select></label>
 </div>
 <label class="scrub">Position <input type="range" id="scrub" min="0" max="0" value="0"></label>
-<p id="position" tabindex="-1"></p>
-<p class="note">Keys: Space play or pause, → step, ← back, Shift with an arrow for 10 steps, v jump to the violation.</p>
-</div>
+<p class="note">Keys: Space plays or pauses, → steps, ← goes back, Shift with an arrow moves 10 steps, Home goes to the start, v jumps to the violation.</p>
+</section>
 
 <h2 id="nodes-title">Nodes</h2>
 <p class="note">Role: L leader, C candidate, F follower. Log tail: index:term, and · marks a no-op.</p>
