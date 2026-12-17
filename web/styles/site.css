@@ -82,9 +82,18 @@
 }
 
 * { box-sizing: border-box; }
+/* The page column: header, main and footer all start at the same left edge. */
+:root { --page: 76rem; --gutter: 1.25rem; --edge: max(var(--gutter), calc((100% - var(--page)) / 2 + var(--gutter))); --measure: 40rem; }
 
+/* Header, main, footer: main takes the spare height, so on a short page the
+   footer sits at the bottom of the window rather than under the text. */
 body {
   margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
   background: var(--ground);
   color: var(--text);
   font: 16px/1.55 var(--sans);
@@ -110,7 +119,8 @@ h1, h2, h3 {
 }
 h1 { font-size: clamp(1.75rem, 4vw, 2.4rem); margin: 1.5rem 0 0.75rem; }
 h2 { font-size: 1.3rem; margin: 2rem 0 0.6rem; }
-p, li { max-width: 72ch; }
+/* One reading width for all running text, whatever its font size. */
+p, li { max-width: var(--measure); }
 a { color: var(--live); text-underline-offset: 0.18em; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .skip { position: absolute; left: -999px; }
@@ -123,7 +133,7 @@ a { color: var(--live); text-underline-offset: 0.18em; }
 /* ---------------------------------------------------------------- top bar */
 .top {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.75rem;
-  padding: 0.7rem 1.25rem;
+  padding: 0.7rem var(--edge);
   border-bottom: 1px solid var(--line);
   background: var(--ground);
 }
@@ -138,9 +148,9 @@ a { color: var(--live); text-underline-offset: 0.18em; }
 .top nav a[aria-current="page"] { color: var(--text); border-bottom: 2px solid var(--live); }
 .theme-toggle { margin-left: auto; }
 
-main { max-width: 76rem; margin: 0 auto; padding: 0.5rem 1.25rem 4rem; }
+main { width: 100%; max-width: var(--page); margin: 0 auto; padding: 0.5rem var(--gutter) 4rem; }
 footer {
-  border-top: 1px solid var(--line); padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--line); padding: 0.75rem var(--edge);
   color: var(--muted); font: 0.85rem var(--mono);
 }
 
@@ -168,12 +178,14 @@ input[type="range"] { accent-color: var(--live); min-height: 2.25rem; }
 /* ---------------------------------------------------------------- home */
 .lede { font-size: 1.15rem; }
 .actions { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+/* The accent bar hangs in the gutter, so the hero's text starts at the same
+   edge as the headings and paragraphs below it. */
 .hero {
-  margin-top: 1rem;
-  padding: 0.25rem 0 0.5rem 1.25rem;
+  margin: 1rem 0 0 calc(-1rem - 3px);
+  padding: 0.25rem 0 0.5rem 1rem;
   border-left: 3px solid var(--live);
 }
-.hero h1 { margin-top: 0; }
+.hero h1 { margin-top: 0; max-width: 22ch; }
 
 /* ---------------------------------------------------------------- the instrument
    The one bold element: a framed front panel with a graticule behind the readout. */
@@ -326,6 +338,7 @@ ol.hints { margin: 0.5rem 0 0; padding-left: 1.4rem; }
 
 @media (max-width: 700px) {
   .instrument { padding: 0.75rem; }
+  .hero { margin-left: 0; padding-left: 0.75rem; } /* no gutter to hang in */
   .theme-toggle { margin-left: 0; }
 }
 
