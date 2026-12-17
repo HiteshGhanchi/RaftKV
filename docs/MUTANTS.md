@@ -1,21 +1,30 @@
-# Mutation testing of `raft/`
+# Mutation testing of `raft/`, `storage/` and `kv/`
 
 Mutation testing checks the tests. A tool makes one small change to the code at a time (a `<`
 becomes `<=`, an `if` condition becomes `true`, a statement is deleted) and asks whether any test
 fails. A mutant that no test notices is a *survivor*. This is the first step of automatic mutation
-testing (P8.1), and it covers `raft/` only. `storage/` and `kv/` are the approved next step.
+testing (P8.1). It covers three packages, each with its own runs:
 
-Design note: [`docs/design/P8.1-mutation-testing.md`](design/P8.1-mutation-testing.md). Raw data:
-[`results/mutants-before.json`](../results/mutants-before.json) (first run) and
-[`results/mutants.json`](../results/mutants.json) (final run). Every number here comes from one of
-those two files.
+- `raft/`: the sections from [What was run](#what-was-run) to
+  [Problems found along the way](#problems-found-along-the-way).
+- `storage/` and `kv/`: the section [storage/ and kv/](#storage-and-kv).
+- [Caveats](#caveats) applies to all three.
+
+Design note: [`docs/design/P8.1-mutation-testing.md`](design/P8.1-mutation-testing.md). Raw data
+for `raft/`: [`results/mutants-before.json`](../results/mutants-before.json) (first run) and
+[`results/mutants.json`](../results/mutants.json) (final run). Raw data for `storage/` and `kv/`:
+[`results/mutants-storage-before.json`](../results/mutants-storage-before.json),
+[`results/mutants-storage.json`](../results/mutants-storage.json),
+[`results/mutants-kv-before.json`](../results/mutants-kv-before.json) and
+[`results/mutants-kv.json`](../results/mutants-kv.json). Every number here comes from one of these
+files.
 
 ---
 
 ## What was run
 
-- **Mutants.** The mutator in [`mutate/`](../mutate/mutate.go) walks the `raft/` syntax tree and
-  makes one change per mutant:
+- **Mutants.** The mutator in [`mutate/`](../mutate/mutate.go) walks the syntax tree of the package
+  under test (`raft/`, `storage/` or `kv/`) and makes one change per mutant:
   - `boundary`: `<` ↔ `<=`, `>` ↔ `>=`
   - `negate`: `==` ↔ `!=`
   - `logical`: `&&` ↔ `||`
@@ -244,16 +253,132 @@ so these mutants cannot be killed by it. Killing them would need performance ass
   harness (`LeaderCompleteness`).
 - **A gofmt slip failed CI** on the runner commit. Fixed in `f82e2d7`.
 
+## storage/ and kv/
+
+Both packages were run with the same mutator and runner as `raft/`. Final runs: `storage/` took
+2,125 s and `kv/` took 1,180 s, on 16 CPUs with go1.22.2.
+
+### What was run
+
+- **Command.** `-pkg storage` and `-pkg kv`. The unit tests are those of
+  `./raft ./peer ./storage ./kv ./server` for both (the `raft/` run did not include `./server`).
+- **Mutants.** The fixes added code, so the mutant set grew between the first and the final run:
+  `storage/` from 116 to 126 generated (108 to 117 compiled), `kv/` from 62 to 68 (58 to 64). The
+  before and after columns are therefore not from identical sets.
+- **Harness.** The same K = 2,000 seeds per mutant, and survivors re-run to K2 = 10,000 seeds.
+
+### How to reproduce
+
+```bash
+make build
+./bin/raftlab-mutants -pkg storage -unit "./raft ./peer ./storage ./kv ./server" -progress data/mutants-storage-progress.jsonl -out results/mutants-storage.json
+./bin/raftlab-mutants -pkg kv -unit "./raft ./peer ./storage ./kv ./server" -progress data/mutants-kv-progress.jsonl -out results/mutants-kv.json
+```
+
+The `storage/` run takes about 35 minutes and the `kv/` run about 20 minutes on 16 CPUs. The
+`-progress` file resumes an interrupted run, as for `raft/`.
+
+### Results
+
+Percentages are of compiled mutants. Counts come from the `summary` of each results file.
+
+| | `storage/` before | `storage/` after | `kv/` before | `kv/` after |
+|---|---|---|---|---|
+| Mutants generated | 116 | 126 | 62 | 68 |
+| Compiled | 108 | 117 | 58 | 64 |
+| Killed by unit tests | 75 (69.4%) | 110 (94.0%) | 51 (87.9%) | 62 (96.9%) |
+| Killed by the harness | 65 (60.2%) | 70 (59.8%) | 42 (72.4%) | 45 (70.3%) |
+| Killed by both | 61 | 68 | 42 | 45 |
+| Killed by either | 79 (73.1%) | 112 (95.7%) | 51 (87.9%) | 62 (96.9%) |
+| Survived | 29 | 5 | 7 | 2 |
+
+The harness percentage fell slightly in `storage/` (60.2% to 59.8%) even though its kill count rose
+from 65 to 70. The compiled set grew from 108 to 117, so the same count is a smaller share.
+
+Harness kill reasons after the final run, by the property that failed first:
+
+- `storage/` (70 kills): `LeaderCompleteness` 27, `Recovery` 25 (a node could not restart), `Panic` 14,
+  `timeout` 3, `LogContiguous` 1.
+- `kv/` (45 kills): `Panic` 34, `Linearizability` 9, `timeout` 2.
+
+By operator after the final run (total / killed / survived):
+
+| Operator | `storage/` | `kv/` |
+|---|---|---|
+| `boundary` | 10 / 7 / 3 | 5 / 5 / 0 |
+| `if-true` | 23 / 23 / 0 | 9 / 9 / 0 |
+| `if-false` | 23 / 21 / 2 | 9 / 8 / 1 |
+| `negate` | 22 / 22 / 0 | 10 / 10 / 0 |
+| `remove-stmt` | 28 / 28 / 0 | 25 / 24 / 1 |
+| `off-by-one` | 2 / 2 / 0 | none |
+| `logical` | 9 / 9 / 0 | 6 / 6 / 0 |
+| **Total** | **117 / 112 / 5** | **64 / 62 / 2** |
+
+### Gaps from the first run and the tests that closed them
+
+The first runs left survivors in these places. Each now has a test in `storage/gaps_test.go` or
+`kv/gaps_test.go`, and the final run kills the mutants that the test targets.
+
+| Gap | Test |
+|---|---|
+| Decoder error paths on truncated input (`storage/codec.go`) | `TestDecoderRejectsTruncatedEntries` |
+| Replay of records that pass the CRC but are malformed | `TestReplayStopsAtMalformedRecord` |
+| The snapshot file checksum | `TestSnapshotChecksumIsChecked` |
+| Recovery keeps only the entries after the snapshot (`reconcile`, `>`) | `TestRecoveryDropsEntriesCoveredBySnapshot` |
+| The buffer reset in `SaveSnapshot` leaves no leftovers in the rewritten log | `TestSnapshotLogRewriteHasNoLeftovers` |
+| The `Bytes` and `Syncs` counters | `TestSaveCountsBytesAndSyncs` |
+| I/O errors from every file operation (through `failFS`, a wrapper over `sim.Disk`) | `TestIOErrorsAreReturned` |
+| Truncated snapshot and command encodings (`kv/`) | `TestTruncatedEncodingsAreRejected` |
+| A retried command older than the client's last one (`kv/kv.go` sequence check) | `TestOlderCommandIsIgnored` |
+
+The new tests are seven in `storage/` and two in `kv/`.
+
+### Two bugs the new tests found
+
+Both are fixed in commit `dbc03f4` ("fix: never apply a malformed log record or snapshot").
+
+1. **A truncated hard-state record replaced the hard state.** Replay assigned a hard-state record to
+   the recovered state before it checked that the record decoded. A record with a valid CRC but a
+   truncated body replaced the hard state with a partial one, and the commit index dropped to 0. A
+   survivor led to the test that found it. The decode check now comes before the assignment in
+   `storage/wal.go`.
+2. **Extra bytes were accepted.** Records, snapshots and `kv/` commands with bytes after the last
+   field were accepted silently. Code review of the fix found this. The fix rejects trailing bytes in
+   `replay`, in `decodeSnapshot` (`errTrailing`) and in `reader.end()` in `kv/kv.go`.
+
+Both need a malformed record behind a valid CRC. The simulator never writes one, so the harness could
+not see either bug. Bug 1 was found by writing a test for a survivor, and bug 2 by reviewing the fix.
+
+### Survivors
+
+The five `storage/` and two `kv/` mutants below survive both the unit tests and the harness. Each is
+classified as equivalent. That classification is an argument from reading the code, not a proof.
+
+| Mutant | Why it survives |
+|---|---|
+| `storage/codec.go:22:5` if-false (`decoder.uvarint`, early return removed) | The error is sticky: once set it stays set, and callers discard the values when it is set. |
+| `storage/codec.go:36:5` if-false (`decoder.bytes`, same early return) | Same as above. |
+| `storage/wal.go:100:20` boundary (`len(data)-off >= headerSize` → `>`) | A record body is never empty, so no valid record is exactly one header long. |
+| `storage/wal.go:104:8` boundary (`n > len(data)` → `>=`) | When `n == len(data)`, the record end is past the end of `data`, so the next check (`end > len(data)`) stops the loop in both versions. |
+| `storage/wal.go:230:12` boundary (`len(p) < 4` → `<= 4`, `readSnapshotFile`) | A snapshot file is a 4-byte CRC plus an encoded snapshot. A 4-byte file is rejected by both versions, with a different message. |
+| `kv/kv.go:53:5` if-false (`reader.uvarint`) | Same sticky-error argument as `storage/codec.go`. |
+| `kv/kv.go:67:3` remove-stmt (`reader.byte` does not set `errCorrupt` on empty input) | `byte()` is only called in `DecodeCommand`, right before `str()`. `str()` fails on the same empty input and sets the error. |
+
+Two more `storage/` mutants at `storage/wal.go:147` (`e.Index == s.Index`, if-true and negate) pass the
+unit tests. The harness kills both, at seed 10 with `LeaderCompleteness`, so they are not survivors.
+
 ## Caveats
 
-- **Equivalence is argued, not proven.** The 18 "equivalent" survivors were judged by reading the
-  code. Some input that the reading missed could still kill one of them.
+- **Equivalence is argued, not proven.** The 18 "equivalent" survivors of `raft/` and the 7 survivors
+  of `storage/` and `kv/` were judged by reading the code. Some input that the reading missed could
+  still kill one of them.
 - **The harness does not measure speed.** The 16 liveness and performance survivors can only be
   killed by a performance assertion, or by a change that stops progress.
 - **Harness seeds are a sample.** A survivor of 10,000 seeds is not proof that no seed catches it.
   The harness kills are also dominated by `Progress` (126 of 275): many mutants stop the cluster
   from doing anything rather than breaking safety.
-- **Only `raft/` has been mutated.** The scores say nothing about `storage/` or `kv/`.
+- **Scores are per package.** Each package has its own run. The `raft/` scores say nothing about
+  `storage/` or `kv/`, and the other way round.
 - **Mutant ids change when code moves.** A change to `raft/` shifts the ids, so compare results by
   id and description, and re-run the full set after such a change.
 - **The two runs use slightly different mutant sets** (see [Results](#results)).

@@ -288,3 +288,62 @@ harness kills are `Progress` failures. Many mutants stop the cluster from doing 
 doing nothing is safe, so the safety checks cannot notice that on their own. The 16 mutants that only slow the cluster down are
 out of reach for the harness, because it does not measure speed. Next is the same run for
 `storage/` and `kv/`.
+
+## 16. P8.1 for storage/ and kv/ (2026-12-17)
+
+I ran the same mutation testing on `storage/` and `kv/`. The first runs left 29 survivors in
+`storage/` (of 108 compiled mutants) and 7 in `kv/` (of 58). The final runs leave 5 (of 117) and 2
+(of 64). Killed by either: 73.1% to 95.7% for `storage/`, and 87.9% to 96.9% for `kv/`. The harness
+share for `storage/` fell a little, from 60.2% to 59.8%. The harness killed 5 more mutants, but the
+set grew from 108 to 117 compiled mutants because the fixes added code.
+
+The survivors showed the gaps. Nothing tested how the decoders handle truncated input, how replay
+handles a record that passes the CRC but is malformed, the snapshot checksum, recovery keeping only
+the entries after the snapshot, leftovers in the log after a snapshot rewrite, the byte and sync
+counters, or the errors from file operations. Nine new tests in `storage/gaps_test.go` and
+`kv/gaps_test.go` cover these. For file errors I wrote `failFS`, a wrapper over the simulated disk,
+so that each file operation's error path can run.
+
+The new tests found two real bugs. Both are fixed in `dbc03f4`.
+
+1. Replay assigned a hard-state record to the recovered state before it checked that the record
+   decoded. A record with a valid CRC but a truncated body replaced the hard state with a partial
+   one, and the commit index dropped to 0. I found it by writing a test for one survivor.
+2. Records, snapshots and `kv/` commands with extra bytes after the last field were accepted. I
+   found this in review of the fix.
+
+What I learned: the simulator writes only well-formed records. Defensive decoding behind a valid CRC
+is therefore never exercised by the harness, and the harness could not have found either bug. The
+mutation survivors pointed at that code. The final survivors are all in decoders or checks that
+cannot change the outcome. Each one is an argument from reading the code, not a proof. The decoders
+keep the first error, and callers discard the values once it is set.
+
+## 17. P2 milestones 1 and 2 (2026-12-17)
+
+**M1: the bridge and the wasm build.** `bridge/` is a platform-independent package that takes a JSON
+request and returns a JSON response, so the whole API is tested with `go test` on the native build.
+`cmd/raftlab-wasm` adds the `syscall/js` glue for the browser and a JSON-lines driver for the native
+side. Native and wasm run the same 58 cases (seeds 1 to 50 plus the 8 corpus repros). All 58 lines are
+identical, and CI checks this. The wasm file is 3,823,579 bytes, or 1,060,991 bytes gzipped with
+`gzip -9` on Go 1.22.2. The 1.2 MB budget applies to Go 1.22 only: Go 1.27.5 gives 1,450,719 bytes
+gzipped, so the size check runs on Go 1.22, the toolchain the site is built with.
+
+Porcupine's timeout cannot be relied on in wasm. The checker's timeout uses a timer and goroutines,
+and js/wasm has no preemption. I checked a deliberately hard history: 16 concurrent appends to one key,
+then a read that no order can produce. Natively the verdict came back within 5 ms of a 100 ms
+limit. Under wasm, the same limit returned after 1.97 s. With a 5 s limit it had not returned after
+10 minutes, when I stopped it. The page therefore runs a watchdog. If a request takes longer than
+15 s (an arbitrary bound), the worker is terminated and respawned, and the session is reopened from
+its link.
+
+**M2: the play page, the worker and the site generator.** This adds the TypeScript worker and engine
+client, the site generator (`cmd/raftlab-site`), and `play.html` with its Nodes table and transport
+controls. The SVG cluster view is M3.
+
+Code review found three problems, all fixed:
+
+- A repro from an untrusted link could hang the worker. `bridge.Validate` now bounds a repro before
+  anything runs.
+- The watchdog could reopen the session in a loop.
+- The watchdog counted the time a request spent waiting in the queue, so a request could be
+  restarted for waiting behind another.

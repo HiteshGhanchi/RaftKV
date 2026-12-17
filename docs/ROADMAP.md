@@ -7,7 +7,7 @@ update the "Status" and "In progress" sections in the same commit as the work.
 
 The overall plan (original brief, v2 phases) starts at `docs/PLAN.md`.
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-17.
 
 ---
 
@@ -113,13 +113,13 @@ Measurement tools: `./bin/raftlab-chaos -overhead -seeds 500` (tracing cost) and
 | **P1 replay debugger** (trace, replayable schedule, time travel, shrinking, diff, ShiViz, corpus, transcripts) | done | `debug/`, `docs/DEBUGGER.md` |
 | P8.2a swarm testing | built and measured, not the default | `docs/BUGZOO.md` |
 | **P8.1 automatic mutation testing** (`raft/`) | **done** | `docs/MUTANTS.md`, section 5 |
-| P8.1 for `storage/` and `kv/` | in progress | section 5 |
+| **P8.1 for `storage/` and `kv/`** | **done** | section 5 |
 | **P2 browser site** | M1 done (JSON bridge, wasm build, native/wasm parity in CI); M2 done (TypeScript worker and engine client, site generator, play page with Nodes table); M3 next | `docs/design/P2-browser.md` |
 | Ownership exercises (re-implement four core functions) | not started | `docs/BUILD_GUIDE.md` steps 6–8, `docs/OWNERSHIP.md` |
 
 History of how each part was built, with problems and fixes: `docs/JOURNAL.md`.
 
-## 5. Done: P8.1 automatic mutation testing (`raft/`)
+## 5. Done: P8.1 automatic mutation testing (`raft/`, `storage/`, `kv/`)
 
 Design: `docs/design/P8.1-mutation-testing.md`. Results and the survivor report: `docs/MUTANTS.md`.
 Raw data: `results/mutants-before.json` (first full run) and `results/mutants.json` (final run).
@@ -140,6 +140,8 @@ either 88.3%. 44 mutants survive. Each survivor is classified in `docs/MUTANTS.m
 - Harness `Progress` check (`harness/harness.go`): after the faults stop, at least one client
   operation must complete.
 - `raft/gaps_test.go`: 16 tests written from the survivors.
+- `storage/gaps_test.go`: 7 tests, and `kv/gaps_test.go`: 2 tests, written from the `storage/` and
+  `kv/` survivors.
 - CI runs a sample of 10 mutants with `-baseline results/mutants.json` (`.github/workflows/ci.yml`).
   The baseline check fails the job if a mutant that the baseline lists as killed now survives.
 - Nightly: `.github/workflows/mutants-nightly.yml` runs the full set in 4 shards (`-shard N/4`) at
@@ -159,9 +161,18 @@ after an interruption: `-progress` skips the mutants already recorded in the fil
 file written with different flags. A change to `raft/` moves mutant ids and can change the results,
 so re-run the full set and update `results/mutants.json`, the README and `docs/MUTANTS.md` together.
 
-**Remaining follow-up (approved, not started):** the same for `storage/` and `kv/`, with
-`-pkg storage` and `-pkg kv`. The unit-test list may need `./server` for `kv`. Add the results and
-the survivor classes for each package to `docs/MUTANTS.md`.
+**storage/ and kv/ (done 2026-12-17)**
+
+The same runner, with `-pkg storage` and `-pkg kv`. Final results: `results/mutants-storage.json`
+(117 compiled, 112 killed by either, 5 survived) and `results/mutants-kv.json` (64 compiled, 62
+killed by either, 2 survived). The first runs are `results/mutants-storage-before.json` and
+`results/mutants-kv-before.json`. All seven survivors are classified as equivalent in
+`docs/MUTANTS.md`, by reading the code. Re-run:
+
+```bash
+./bin/raftlab-mutants -pkg storage -unit "./raft ./peer ./storage ./kv ./server" -progress data/mutants-storage-progress.jsonl -out results/mutants-storage.json
+./bin/raftlab-mutants -pkg kv -unit "./raft ./peer ./storage ./kv ./server" -progress data/mutants-kv-progress.jsonl -out results/mutants-kv.json
+```
 
 ## 6. After P8.1, in order
 

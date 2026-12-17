@@ -73,7 +73,7 @@ sharding (see [Limitations](#limitations)).
 | [`harness/`](harness/) | A whole cluster in the simulator: fault schedule (recorded as data and replayable), retrying clients, invariant checks, sweeps, shrinking of failing runs. |
 | [`debug/`](debug/) | Time-travelling debugger over a simulated run: step, breakpoints, go back, diff two runs, ShiViz export. |
 | [`mutation/`](mutation/) | The bug zoo switches. |
-| [`mutate/`](mutate/) | Automatic mutation testing: one small change at a time to `raft/`, applied as a build overlay. |
+| [`mutate/`](mutate/) | Automatic mutation testing: one small change at a time to `raft/`, `storage/` and `kv/`, applied as a build overlay. |
 | [`server/`](server/), [`transport/`](transport/), [`client/`](client/) | The real networked system over HTTP. |
 | [`spec/`](spec/) | TLA+ spec of election and replication, with the same property names as the Go invariants. |
 | [`cmd/`](cmd/) | `raftlab-server`, `raftlab` (CLI), `raftlab-chaos`, `raftlab-debug`, `raftlab-bench`, `raftlab-mutants`. |
@@ -223,9 +223,9 @@ max 733 ms. The election timeout is 100–200 ms.
 
 ### Mutation testing ([`docs/MUTANTS.md`](docs/MUTANTS.md), [`results/mutants.json`](results/mutants.json))
 
-A tool makes one small change to `raft/` at a time (a `<` becomes `<=`, an `if` condition becomes
-`true`, a statement is deleted) and checks whether the unit tests or a 2,000-seed chaos run notice.
-Survivors are run to 10,000 seeds. Over the compiled mutants:
+A tool makes one small change to `raft/`, `storage/` or `kv/` at a time (a `<` becomes `<=`, an `if`
+condition becomes `true`, a statement is deleted) and checks whether the unit tests or a 2,000-seed
+chaos run notice. Survivors are run to 10,000 seeds. Over the compiled mutants of `raft/`:
 
 | | Before (371 compiled) | After (376 compiled) |
 |---|---|---|
@@ -234,11 +234,25 @@ Survivors are run to 10,000 seeds. Over the compiled mutants:
 | Killed by either | 79.8% | 88.3% |
 | Survived | 75 | 44 |
 
+For `storage/` and `kv/` ([`results/mutants-storage.json`](results/mutants-storage.json),
+[`results/mutants-kv.json`](results/mutants-kv.json)):
+
+| | `storage/` before (108 compiled) | `storage/` after (117 compiled) | `kv/` before (58 compiled) | `kv/` after (64 compiled) |
+|---|---|---|---|---|
+| Killed by unit tests | 69.4% | 94.0% | 87.9% | 96.9% |
+| Killed by the chaos harness | 60.2% | 59.8% | 72.4% | 70.3% |
+| Killed by either | 73.1% | 95.7% | 87.9% | 96.9% |
+| Survived | 29 | 5 | 7 | 2 |
+
+Writing a test for a `storage/` survivor found a real bug: a CRC-valid but truncated hard-state record
+replaced the recovered hard state with a partial one (fixed in commit `dbc03f4`).
+
 The survivors led to 16 new tests in `raft/gaps_test.go` (13 after the first run, 3 after the final
-run), and to a harness check that at least one client operation completes after the faults stop. Every survivor is classified in
+run), 7 in `storage/gaps_test.go` and 2 in `kv/gaps_test.go`, and to a harness check that at least one client operation completes after the faults stop. Every `raft/` survivor is classified in
 [`docs/MUTANTS.md`](docs/MUTANTS.md): 18 are equivalent (argued by reading the code, not proven),
 16 affect only liveness or speed, which the harness does not measure, and 10 are internal checks,
-bug-zoo code or unreachable guards.
+bug-zoo code or unreachable guards. The 7 survivors of `storage/` and `kv/` are all classified as
+equivalent in the same way.
 
 ---
 
@@ -300,7 +314,7 @@ Ongaro's `raft.tla`.
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Every planning question (deadline, environment, scope, design trade-offs) with the answer or decision and who made it |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Figure 2 rule → code, and spec property → Go assertion |
 | [`docs/BUGZOO.md`](docs/BUGZOO.md) | Each mutation: what it breaks, why it is caught, how to replay it |
-| [`docs/MUTANTS.md`](docs/MUTANTS.md) | Automatic mutation testing of `raft/`: the scores, every surviving mutant and why it survived, and the tests added from them |
+| [`docs/MUTANTS.md`](docs/MUTANTS.md) | Automatic mutation testing of `raft/`, `storage/` and `kv/`: the scores, every surviving mutant and why it survived, and the tests added from them |
 | [`docs/DEBUGGER.md`](docs/DEBUGGER.md) | The replay debugger, shrinking and diffs, with a walkthrough of the Figure 8 bug |
 | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Benchmark method, raw results and caveats |
 | [`docs/WRITEUP.md`](docs/WRITEUP.md) | One-page summary / blog draft |
