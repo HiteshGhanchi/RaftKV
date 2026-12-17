@@ -3,6 +3,8 @@
 /site/
 /web/node_modules/
 /web/dist/
+/web/test-results/
+/web/playwright-report/
 *.test
 *.out
 
@@ -11,10 +13,8 @@
 spec/states/
 spec/*_TTrace_*.tla
 spec/*.old
-
 # Local data written by the server and benchmarks
 /data/
-
 # Editors / OS
 .vscode/
 .idea/

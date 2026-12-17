@@ -467,6 +467,20 @@ engineering notebook beside it.
 | `browser` | Playwright (Chromium): page smoke tests (no console errors), browser parity on 20 seeds, share-link round trip, challenge solved with the reference, keyboard-only flow, a 390×844 viewport with no horizontal scroll. Uploads speed measurements as an artifact | Every push |
 | `deploy` | `needs: [test, wasm, parity, site, browser]`, main only, `concurrency: pages`; `actions/upload-pages-artifact` + `actions/deploy-pages` (`pages: write`, `id-token: write`) | Push to main, **after the owner turns Pages on** |
 
+- **As built (M6):**
+  - The tests are in `web/e2e/` and run against the `site` job's artifact (`raftlab-site -serve
+    -static`), so they test what gets deployed. The browser parity test compares 20 seeds with
+    `raftlab-wasm -parity` built natively.
+  - The challenge test opens the reference schedule as a share link made by a second engine in the
+    page, then presses Check; adding the faults with the buttons needs an exact seek that a test
+    cannot do by dragging (checked by hand in M5).
+  - The timing test runs the engine on the page's main thread, where Chromium's CPU throttling
+    certainly applies; the site runs the same engine in a worker. On the development laptop the
+    slowest of 50 gotos was 31.7 ms unthrottled and 86.6 ms at 4x throttling
+    (`results/wasm-browser.json`), under the 200 ms threshold, so W4 (b) is not needed.
+  - `deploy` runs only when the repository variable `PAGES_DEPLOY` is `true`, which the owner sets
+    after turning Pages on (Source: GitHub Actions). It needs `site` and `browser`; the Go jobs are
+    in another workflow and are not awaited.
 - **CI time (estimate):** 200 wasm seeds at about 20 seeds/s is about 10 s. The Playwright job,
   including the Chromium download, is a few minutes.
 - **Committed numbers come from the development laptop**, recorded in `docs/ENVIRONMENT.md`, not

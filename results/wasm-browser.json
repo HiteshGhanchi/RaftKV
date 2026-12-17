@@ -1,0 +1,28 @@
+{
+  "command": "cd web && TIMINGS_OUT=../results/wasm-browser.json npx playwright test timings",
+  "engine": "224ff33",
+  "go": "go1.22.2",
+  "browser": "chromium 159.0.8154.6",
+  "cpus": 16,
+  "seeds": 20,
+  "gotos": 50,
+  "goto_run": "seed 151, commit-prev-term",
+  "unthrottled": {
+    "seeds_per_second": 13.8,
+    "goto_run_steps": 3391,
+    "goto_ms_p50": 12.2,
+    "goto_ms_p90": 23.7,
+    "goto_ms_max": 31.7,
+    "goto_start_to_end_ms": 49.1
+  },
+  "cpu_throttle_4x": {
+    "seeds_per_second": 3.5,
+    "goto_run_steps": 3391,
+    "goto_ms_p50": 40,
+    "goto_ms_p90": 68.4,
+    "goto_ms_max": 86.6,
+    "goto_start_to_end_ms": 102.9
+  },
+  "load_avg_1m_at_end": 2.23,
+  "note": "Measured with Playwright's Chromium, engine on the page's main thread, after an untimed warm-up. Gotos run in one fixed order, and a goto backwards re-runs from step 0, so each one's cost depends on the one before. Throttling is Chromium's CPU throttling, a rough proxy for a phone, not a phone measurement. Speeds depend on machine load (see load_avg_1m_at_end)."
+}

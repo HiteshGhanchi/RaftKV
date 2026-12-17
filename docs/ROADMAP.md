@@ -66,6 +66,8 @@ build or test.
 | Re-shrink the regression corpus | `./bin/raftlab-chaos -shrink-zoo results/bugzoo.json -out results/shrink.json` |
 | Browser build: size, native/wasm parity, timings (needs Node) | `./scripts/wasm.sh 50` (writes `results/wasm.json`) |
 | Regenerate the site's bug-zoo challenges | `go run ./cmd/raftlab-site -gen-challenges` (writes `web/challenges/`) |
+| Browser tests, Chromium (needs Node; build the site first) | `cd web && npx playwright install chromium && npx playwright test` |
+| Browser timings | `cd web && TIMINGS_OUT=../results/wasm-browser.json npx playwright test timings` |
 | Build and preview the site (needs Node) | `(cd web && npm ci && npm run build) && go run ./cmd/raftlab-site -serve :8080` |
 | Debugger | `./bin/raftlab-debug -seed N [-mutation NAME]` or `-repro FILE`; type `help` |
 | Diff correct vs mutated | `./bin/raftlab-debug -seed N -diff NAME` |
@@ -116,7 +118,7 @@ Measurement tools: `./bin/raftlab-chaos -overhead -seeds 500` (tracing cost) and
 | P8.2a swarm testing | built and measured, not the default | `docs/BUGZOO.md` |
 | **P8.1 automatic mutation testing** (`raft/`) | **done** | `docs/MUTANTS.md`, section 5 |
 | **P8.1 for `storage/` and `kv/`** | **done** | section 5 |
-| **P2 browser site** | M1 done (JSON bridge, wasm build, native/wasm parity in CI); M2 done (TypeScript worker and engine client, site generator, play page with Nodes table); M3 done (SVG cluster view with messages moving in virtual time, scope-trace timeline with shadow-run markers, Events and Faults panels); M4 done (faults added at the cursor in Explore and Manual modes, the fault schedule list, share links, `raftlab-debug -link`, repro download); M5 done (8 bug-zoo challenges generated and checked, `check` op, challenge page, hints, progress in localStorage); M6 next | `docs/design/P2-browser.md` |
+| **P2 browser site** | M1 done (JSON bridge, wasm build, native/wasm parity in CI); M2 done (TypeScript worker and engine client, site generator, play page with Nodes table); M3 done (SVG cluster view with messages moving in virtual time, scope-trace timeline with shadow-run markers, Events and Faults panels); M4 done (faults added at the cursor in Explore and Manual modes, the fault schedule list, share links, `raftlab-debug -link`, repro download); M5 done (8 bug-zoo challenges generated and checked, `check` op, challenge page, hints, progress in localStorage); M6 built (Playwright suite and `browser` CI job, `results/wasm-browser.json`, a `deploy` job that waits for the owner to turn Pages on); the first deploy and the wasm compression check on Pages are next | `docs/design/P2-browser.md` |
 | Ownership exercises (re-implement four core functions) | not started | `docs/BUILD_GUIDE.md` steps 6–8, `docs/OWNERSHIP.md` |
 
 History of how each part was built, with problems and fixes: `docs/JOURNAL.md`.

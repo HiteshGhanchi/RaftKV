@@ -285,6 +285,7 @@ function renderOutcome(r: Run): void {
     text += `The full run fails ${res.property}, which is checked once the run ends.`;
   }
   ui.outcome.textContent = text;
+  ui.outcome.dataset["traceHash"] = res.traceHash; // read by the browser tests
   ui.outcome.classList.toggle("violates", res.property !== "");
   ui.outcome.classList.toggle("passes", res.property === "");
   ui.scrub.max = String(res.steps);
@@ -297,6 +298,8 @@ function render(s: Snapshot): void {
   const news = changes(snap, s);
   snap = s;
   ui.position.textContent = `Step ${s.step.toLocaleString("en")} of ${run.result.steps.toLocaleString("en")}`;
+  ui.position.dataset["step"] = String(s.step); // read by the browser tests
+  ui.position.dataset["t"] = String(s.t);
   ui.position.classList.toggle("violation", s.state === "violation");
   ui.position.classList.toggle("done", s.state === "done");
   const state = s.state === "violation" ? `violation: ${s.violation ?? ""}` : s.state;

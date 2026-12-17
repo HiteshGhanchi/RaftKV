@@ -1,11 +1,15 @@
 {
   "name": "raftlab-web",
   "private": true,
-  "description": "Browser front end for raftlab. Only the TypeScript compiler is used, at build time; nothing from npm is shipped to visitors.",
+  "description": "Browser front end for raftlab. The TypeScript compiler builds it and Playwright tests it; nothing from npm is shipped to visitors.",
   "scripts": {
-    "build": "node -e \"require('fs').rmSync('dist', {recursive: true, force: true})\" && tsc -p tsconfig.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.check.json"
+    "build": "node -e \"require('fs').rmSync('dist', {recursive: true, force: true})\" && tsc -p tsconfig.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.check.json",
+    "check:e2e": "tsc -p tsconfig.e2e.json",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "22.20.8",
     "typescript": "7.0.2"
   }
 }

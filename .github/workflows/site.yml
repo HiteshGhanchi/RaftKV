@@ -2,8 +2,12 @@ name: site
 
 # Builds the browser site (docs/design/P2-browser.md): TypeScript, including
 # the check of api.ts against the Go golden snapshot, the engine, and the
-# pages, with the generator's link check and 200 KB budget. Deploying to
-# GitHub Pages is added later, once the owner turns Pages on.
+# pages, with the generator's link check and 200 KB budget. The browser job
+# runs the Playwright tests against that exact build.
+#
+# deploy publishes it to GitHub Pages from main, but only once the owner has
+# turned Pages on (Settings > Pages > Source: GitHub Actions) and set the
+# repository variable PAGES_DEPLOY to "true"; until then it is skipped.
 
 on:
   push:
@@ -33,6 +37,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          npm run check:e2e
       - name: Engine
         run: |
           mkdir -p bin/wasm
@@ -46,3 +51,61 @@ jobs:
           name: site
           path: site/
           retention-days: 7
+      - name: Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES_DEPLOY == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+  browser:
+    needs: site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22" # serves the site and gives the native parity lines
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site/
+      - name: Playwright and Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Browser tests (smoke, parity on 20 seeds, share link, challenge, keyboard, phone width) and timings
+        working-directory: web
+        env:
+          PW_STATIC: "1"
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-results
+          path: |
+            web/test-results/
+            web/playwright-report/
+          retention-days: 7
+
+  deploy:
+    needs: [site, browser]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

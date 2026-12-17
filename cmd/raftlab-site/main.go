@@ -91,6 +91,7 @@ func main() {
 	flag.StringVar(&c.Out, "out", "site", "output directory")
 	flag.StringVar(&c.Engine, "engine", "dev", "engine id shown in the footer (a git commit)")
 	serve := flag.String("serve", "", "after building, serve the site on this address, for example :8080")
+	static := flag.Bool("static", false, "with -serve: serve -out as it is, without building (for testing a built or downloaded site)")
 	gen := flag.Bool("gen-challenges", false, "write web/challenges/*.json from harness/testdata/schedules and results/bugzoo.json (run from the repo root), then exit")
 	flag.Parse()
 
@@ -110,11 +111,20 @@ func main() {
 		return
 	}
 
-	r, err := Build(c)
-	if err != nil {
-		log.Fatal(err)
+	if *static && *serve == "" {
+		log.Fatal("-static needs -serve")
 	}
-	fmt.Printf("%d pages, %d bytes gzipped (budget %d), written to %s\n", r.Pages, r.GzipBytes, Budget, c.Out)
+	if *static {
+		if _, err := os.Stat(filepath.Join(c.Out, "index.html")); err != nil {
+			log.Fatalf("-static: %s holds no built site: %v", c.Out, err)
+		}
+	} else {
+		r, err := Build(c)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("%d pages, %d bytes gzipped (budget %d), written to %s\n", r.Pages, r.GzipBytes, Budget, c.Out)
+	}
 	if *serve != "" {
 		_ = mime.AddExtensionType(".wasm", "application/wasm")
 		fmt.Printf("serving %s on http://localhost%s/\n", c.Out, *serve)

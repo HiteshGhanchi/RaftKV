@@ -11,6 +11,7 @@ Recorded 2026-11-19 on the development machine.
 | Go | 1.22.2 (`go.mod`: `go 1.22`) |
 | Java | OpenJDK 17.0.21 (only for TLC) |
 | TLA+ tools | `tla2tools.jar` from the TLA+ v1.8.0 GitHub release, placed at `tools/tla2tools.jar` (not committed) |
+| Browser tests | Node v22.17.1, `@playwright/test` 1.66.0; `results/wasm-browser.json` was measured with the Chromium 159.0.8154.6 build already on this machine (`PW_CHROMIUM` points Playwright at it) |
 | Go dependencies | `github.com/anishathalye/porcupine v1.3.1` (only dependency) |
 
 ## Commands
