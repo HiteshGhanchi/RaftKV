@@ -28,7 +28,7 @@
   --live-soft: rgba(29, 58, 122, 0.08);
   --fault: #7a4f00;
   --fault-soft: rgba(122, 79, 0, 0.1);
-  --bad: #b3261e;
+  --bad: #a8221a;
   --bad-soft: rgba(179, 38, 30, 0.09);
   --focus: #1d3a7a;
   --heading: var(--serif);
@@ -43,14 +43,14 @@
   --grid-strong: #3a342a;
   --panel: #221e18;
   --text: #e2dccb;
-  --muted: #a59c88;
+  --muted: #b0a791;
   --line: #4a4336;
   --control: #8a7f69;
   --live: #6ff59a;
   --live-soft: rgba(111, 245, 154, 0.1);
   --fault: #f2a93b;
   --fault-soft: rgba(242, 169, 59, 0.12);
-  --bad: #ff6b5b;
+  --bad: #ff7a6b;
   --bad-soft: rgba(255, 107, 91, 0.12);
   --focus: #6ff59a;
   --heading: var(--mono);
@@ -66,14 +66,14 @@
     --grid-strong: #3a342a;
     --panel: #221e18;
     --text: #e2dccb;
-    --muted: #a59c88;
+    --muted: #b0a791;
     --line: #4a4336;
-  --control: #8a7f69;
+    --control: #8a7f69;
     --live: #6ff59a;
     --live-soft: rgba(111, 245, 154, 0.1);
     --fault: #f2a93b;
     --fault-soft: rgba(242, 169, 59, 0.12);
-    --bad: #ff6b5b;
+    --bad: #ff7a6b;
     --bad-soft: rgba(255, 107, 91, 0.12);
     --focus: #6ff59a;
     --heading: var(--mono);
@@ -140,6 +140,7 @@ a { color: var(--live); text-underline-offset: 0.18em; }
 .brand {
   font: 600 1.05rem var(--mono);
   color: var(--text); text-decoration: none;
+  min-height: 1.5rem; line-height: 1.5rem; /* WCAG 2.5.8 */
 }
 .brand::before { content: "◉ " / ""; color: var(--live); }
 .top ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; list-style: none; margin: 0; padding: 0; }
@@ -174,6 +175,8 @@ button[type="submit"], .button.primary {
   background: var(--live); color: var(--ground); border-color: var(--live); font-weight: 600;
 }
 input[type="range"] { accent-color: var(--live); min-height: 2.25rem; }
+/* A checkbox is a native box, not a text field: at least 24 px square (WCAG 2.5.8). */
+input[type="checkbox"] { min-height: 0; width: 1.5rem; height: 1.5rem; padding: 0; accent-color: var(--live); }
 
 /* ---------------------------------------------------------------- home */
 .lede { font-size: 1.15rem; }
@@ -294,7 +297,7 @@ svg.timeline { display: block; width: 100%; height: 7.5rem; cursor: crosshair; t
 .tablist [role="tab"][aria-selected="true"] { color: var(--text); border-color: var(--line); background: var(--panel); margin-bottom: -1px; }
 [role="tabpanel"]:focus-visible { outline-offset: 2px; }
 .check { display: inline-flex; gap: 0.5rem; align-items: center; min-height: 2.25rem; }
-.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--live); }
+.check input { width: 1.5rem; height: 1.5rem; accent-color: var(--live); }
 #events { max-height: 26rem; overflow-y: auto; }
 #events li.current { color: var(--text); background: var(--live-soft); }
 #events li.ev-violation { color: var(--bad); }
@@ -351,12 +354,12 @@ ol.hints { margin: 0.5rem 0 0; padding-left: 1.4rem; }
 .row-form label { display: inline-flex; align-items: center; gap: 0.4rem; }
 .row-form label[hidden] { display: none; }
 label.file { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--muted); }
-label.file input { min-height: auto; border: none; padding: 0; background: none; font: 0.85rem var(--sans); max-width: 15rem; }
+label.file input { min-height: 1.5rem; border: none; padding: 0; background: none; font: 0.85rem var(--sans); max-width: 15rem; }
 details.bp-text { margin: 0.5rem 0; }
 details.bp-text summary { cursor: pointer; color: var(--muted); }
 #bp-status, #d-status { font: 0.9rem var(--mono); }
 .diff-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
-.diff-cols h3, #p-compare h3, #p-debug h3 { font-size: 0.95rem; margin: 1rem 0 0.3rem; }
+.diff-cols h2, #p-compare h2, #p-debug h2 { font-size: 0.95rem; margin: 1rem 0 0.3rem; }
 .events li.diverges { color: var(--fault); font-weight: 600; }
 
 /* ---------------------------------------------------------------- history */
@@ -371,7 +374,7 @@ details.bp-text summary { cursor: pointer; color: var(--muted); }
 table.ops { font: 0.82rem var(--mono); }
 table.ops tr.unknown { color: var(--fault); }
 table.ops tr.now td { background: var(--live-soft); }
-button.step-link { min-height: 1.6rem; padding: 0 0.4rem; font: inherit; }
+button.step-link { min-height: 1.5rem; min-width: 1.5rem; padding: 0 0.4rem; font: inherit; justify-content: center; }
 iframe.viz { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
 
 /* ---------------------------------------------------------------- engineering */
@@ -399,3 +402,7 @@ figure.scenario figcaption { max-width: var(--measure); }
 .sc-holds.yes { color: var(--live); font-weight: 600; }
 .sc-nodes { margin: 0; padding-left: 1.1rem; font: 0.85rem var(--mono); }
 @media (max-width: 700px) { .sc-view { grid-template-columns: 1fr; } .sc-cluster { max-width: 18rem; } }
+
+/* A link that is a paragraph by itself (the Learn pages' "Next" and "Back" links) is a
+   target of its own, so it is at least 24 px tall (WCAG 2.5.8). */
+p > a:only-child { display: inline-block; min-height: 1.5rem; line-height: 1.5rem; }

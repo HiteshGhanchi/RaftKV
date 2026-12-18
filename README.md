@@ -82,6 +82,8 @@ sharding (see [Limitations](#limitations)).
 
 ## Quick start
 
+The simulator also runs in the browser, with no server, at https://hiteshghanchi.github.io/RaftKV/ (see [`docs/SITE.md`](docs/SITE.md) to build it).
+
 Requires Go 1.22 or newer. Java 11+ and `tools/tla2tools.jar` are only needed for the TLA+ checks.
 
 ```bash
@@ -317,6 +319,7 @@ Ongaro's `raft.tla`.
 | [`docs/BUGZOO.md`](docs/BUGZOO.md) | Each mutation: what it breaks, why it is caught, how to replay it |
 | [`docs/MUTANTS.md`](docs/MUTANTS.md) | Automatic mutation testing of `raft/`, `storage/` and `kv/`: the scores, every surviving mutant and why it survived, and the tests added from them |
 | [`docs/DEBUGGER.md`](docs/DEBUGGER.md) | The replay debugger, shrinking and diffs, with a walkthrough of the Figure 8 bug |
+| [`docs/SITE.md`](docs/SITE.md) | The browser site: what it is, how to build, test and deploy it, and how to add a Learn scenario or page |
 | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Benchmark method, raw results and caveats |
 | [`docs/WRITEUP.md`](docs/WRITEUP.md) | One-page summary / blog draft |
 | [`docs/PLAN.md`](docs/PLAN.md) | The plan in one place: the original brief (goals, scope, properties, fault model), how the result differs, and links to the v2 plan |

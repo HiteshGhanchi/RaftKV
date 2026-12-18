@@ -503,3 +503,73 @@ when an earlier one is true, so each branch must guard its own indexing.
 
 README with real numbers and caveats, a decisions log, this guide, the protocol mapping, and the
 bug-zoo write-ups. Every number has a command next to it.
+
+---
+
+## Step 19. Put it in the browser: `bridge/`, `cmd/raftlab-wasm`, `web/`, `cmd/raftlab-site`
+
+**Think first.** "A run is a pure function of its seed and its settings. So going back is just
+running again from the start, and the browser needs no server and no recording. The page sends a
+seed, and the engine rebuilds whatever the visitor is looking at."
+
+**Files**
+- `bridge/`: the JSON operation API. `api.go` holds the request and response shapes, and
+  `bridge.go` handles one request. Output is sorted, so one run gives the same bytes every time.
+  Golden JSON snapshots pin the contract, and the TypeScript build type-checks them against
+  `web/src/api.ts`.
+- `cmd/raftlab-wasm`: `main_js.go` exposes the bridge to JavaScript. `main_other.go` is the native
+  driver that prints the reference lines for the parity check.
+- `web/src`: the page's TypeScript. `worker.ts` runs the engine in a Web Worker. `engine.ts` is the
+  client: request ids, coalescing of queued requests, and a watchdog that replaces a worker stuck
+  in a slow check.
+- `cmd/raftlab-site`: the generator. It writes the pages, checks links and anchors, enforces the
+  size budgets, and builds the engineering page from `results/`.
+- `web/e2e`: Playwright tests, run in Chromium against the built artifact that CI deploys.
+
+**Key ideas**
+- *Seeds and hashes are strings.* A `uint64` sent as a JavaScript number is rounded, and a trace
+  hash would then no longer match the native one.
+- *Native and wasm must agree.* The same seeds must give the same trace hashes in both builds.
+  `scripts/wasm.sh` and the parity job in CI compare the lines.
+- *The shadow run.* When a run opens, the bridge also runs it to the end, so the page knows the
+  outcome and the violation step before the cursor gets there. That is what lets "jump to
+  violation" work at once.
+- *Going back is re-execution from step 0.* Its cost grows with the step it goes to. The cost is
+  measured in `results/wasm-browser.json`, not assumed.
+- *Every number on the engineering page comes from `results/`.* A test fails on any digit or number
+  word on that page that is not read from a results file.
+- *Learn scenarios carry a checked condition.* The checker evaluates it at the scenario's step, so a
+  caption cannot go stale without the build failing.
+
+**Pitfalls** (all happened in this repository)
+- Reading the scenario files from the wasm build pushed the engine over its size budget. The fix is
+  a `//go:build !js` tag on the reader.
+- A test that ran only on the drafts build skipped silently in CI. The fix is a separate drafts
+  artifact, which the browser job tests, and `LEARN_REQUIRED=1`, which makes a missing page fail
+  instead of skip.
+- The number check let digits through in attributes and in `<code>`. The provenance test now checks
+  both.
+- axe reported no contrast violations, but it could not decide contrast over the measurement grid's
+  gradient. A direct test now checks each text colour against each surface.
+- The logo link, the checkboxes, the file input and the History step buttons were under 24 by 24 px.
+- The standalone "Next" links on the Learn pages were 20 px tall.
+- Muted, red and fault text on tinted rows fell under 4.5:1 where the grid lines run under it. The
+  `--muted` and `--bad` colours were adjusted in both themes.
+- The Debug and Compare panel headings skipped from h1 to h3.
+
+**Checkpoint**: after `./scripts/wasm.sh 0` and `go run ./cmd/raftlab-site -out site`, run
+`go test ./... && (cd web && npm run build && npx playwright test)`.
+
+**In five lines**: The engine is the same Go simulator, compiled to WebAssembly, so a visitor's
+browser runs the same deterministic runs as the command line. A run is (seed, settings), so going
+back is a re-run, and no server or recording is needed. Seeds and hashes travel as strings, and the
+native and wasm builds must print identical lines, which CI checks. The pages are static files with
+a size budget and a link check, and a test checks that every figure on the engineering page is read
+from `results/`. Learn captions are checked against the run, so a caption that names a step cannot
+go stale unnoticed.
+
+**Interview questions**
+1. Why can a run be rebuilt from (seed, settings) alone, and what does that cost `back`?
+2. How is native/wasm parity checked, and what would make it fail?
+3. How can a test prove that every figure on a page came from a data file, and how can that test
+   itself be wrong?

@@ -123,7 +123,7 @@ faults stop. Click or drag the trace to move there.</p>
 <input id="g-value" inputmode="decimal" autocomplete="off" size="9" aria-label="Step number or time in seconds" required>
 <button type="submit">Go</button>
 </form>
-<h3 id="bp-title">Breakpoints</h3>
+<h2 id="bp-title">Breakpoints</h2>
 <p class="note">Continue runs forward to the first step where any of these holds. A condition that stays true, such as "node 2 is leader", stops at every step while it holds.</p>
 <form id="bp-form" class="row-form" aria-labelledby="bp-title">
 <label>Stop when <select id="bp-kind">
@@ -179,11 +179,11 @@ faults stop. Click or drag the trace to move there.</p>
 <p id="d-status" role="status"></p>
 <div id="d-result" hidden>
 <p><button type="button" id="d-goto">Go to that step</button></p>
-<h3>The last events both runs share</h3>
+<h2>The last events both runs share</h2>
 <ol id="d-common" class="events"></ol>
 <div class="diff-cols">
-<section aria-labelledby="d-mutated-title"><h3 id="d-mutated-title">This run, with the bug</h3><ol id="d-mutated" class="events"></ol><p id="d-mutated-end" class="note"></p></section>
-<section aria-labelledby="d-correct-title"><h3 id="d-correct-title">Correct code</h3><ol id="d-correct" class="events"></ol><p id="d-correct-end" class="note"></p></section>
+<section aria-labelledby="d-mutated-title"><h2 id="d-mutated-title">This run, with the bug</h2><ol id="d-mutated" class="events"></ol><p id="d-mutated-end" class="note"></p></section>
+<section aria-labelledby="d-correct-title"><h2 id="d-correct-title">Correct code</h2><ol id="d-correct" class="events"></ol><p id="d-correct-end" class="note"></p></section>
 </div>
 </div>
 </div>

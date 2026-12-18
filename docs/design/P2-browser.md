@@ -430,10 +430,10 @@ engineering notebook beside it.
 | | Lab (dark) | Notebook (light, and always on Learn pages) |
 |---|---|---|
 | Ground | warm bench `#1b1813`, graticule lines `#2c271f` | computation-pad green `#e9efe2`, grid `#d3e0cd` |
-| Text | `#e2dccb`, muted `#a59c88` | pencil `#262b25`, muted `#4f574c` |
+| Text | `#e2dccb`, muted `#b0a791` | pencil `#262b25`, muted `#4f574c` |
 | Healthy / leader | phosphor green `#6ff59a` | ink blue `#1d3a7a` |
 | Fault | amber `#f2a93b` | amber ink `#7a4f00` |
-| Violation | signal red `#ff6b5b` | red pen `#b3261e` |
+| Violation | signal red `#ff7a6b` | red pen `#a8221a` |
 | Headings | monospace | serif (Charter, Cambria, Georgia) |
 
 - Readouts (step, time, terms, log entries) are monospace in both themes.

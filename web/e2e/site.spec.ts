@@ -343,3 +343,29 @@ test("learn pages have no sideways scrolling on a phone", async ({ browser }) =>
     await ctx.close();
   }
 });
+
+// The About page and docs/SITE.md promise that nothing leaves the browser:
+// no request to another origin, no cookie, on any page or while using a run.
+test("no request leaves the site and no cookie is set", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  const foreign: string[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (u.protocol !== "data:" && u.protocol !== "blob:" && u.origin !== origin) {
+      foreign.push(r.url());
+    }
+  });
+  for (const p of ["index.html", "challenges.html", "engineering.html", "about.html", "learn/index.html", "learn/figure8.html"]) {
+    await page.goto(p);
+  }
+  await page.goto("play.html#seed=151&mutation=commit-prev-term");
+  await opened(page);
+  await page.locator("#t-history").click();
+  await page.locator("#h-viz").click();
+  await expect(page.locator("#h-frame")).toBeVisible({ timeout: 30_000 });
+  await page.goto("learn/partitions.html");
+  await page.locator(".sc-show").first().click();
+  await expect(page.locator(".sc-holds").first()).toContainText("holds here", { timeout: 30_000 });
+  expect(foreign, foreign.join("\n")).toEqual([]);
+  expect(await page.context().cookies()).toEqual([]);
+});

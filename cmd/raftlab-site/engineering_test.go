@@ -46,8 +46,10 @@ var expect = map[string]struct {
 }
 
 // provenance checks a page's <main>: every marked figure equals its value in
-// results/, the shown number is that value in its format, and no digit is
-// left outside the marks and <code> (commands and identifiers).
+// results/, the shown number is that value in its format, and no digit or
+// number word is left outside the marks. Digits in <code> and in attributes
+// count too; only the names in `names` (p50, Figure 8, results/ file names)
+// are let through.
 func provenance(page, resultsDir string) (marks int, errs []string) {
 	start, end := strings.Index(page, "<main"), strings.LastIndex(page, "</main>")
 	if start < 0 || end < start {

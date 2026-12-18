@@ -8,8 +8,9 @@ package main
 //	<span data-from="FILE#PATH">text</span>
 //
 // TestEngineering_EveryNumberHasSource checks every mark against its file and
-// that no digit appears on the page outside them (apart from code: commands
-// and identifiers).
+// that no digit or number word appears on the page outside them, in text,
+// attributes or <code> (apart from the few names the test lets through, such
+// as p50 and Figure 8).
 
 import (
 	"bytes"
