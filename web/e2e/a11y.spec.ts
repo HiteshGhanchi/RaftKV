@@ -389,13 +389,11 @@ test("every visible control of the play page is reachable by Tab, in each tab", 
       return els.length;
     });
     expect(tabbable, `${t}: tab stops`).toBeGreaterThan(15);
-    // Start from the browser's top of page, and tab past the last stop once.
-    await page.evaluate(() => {
-      (document.activeElement as HTMLElement | null)?.blur();
-      window.scrollTo(0, 0);
-    });
+    // Tab navigation starts where the last click was, not at the top of the page, so
+    // two full cycles reach every stop whatever the starting point (and prove it wraps).
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     const reached = new Set<string>();
-    for (let i = 0; i < tabbable + 3; i++) {
+    for (let i = 0; i < tabbable * 2 + 3; i++) {
       await page.keyboard.press("Tab");
       reached.add(await page.evaluate(() => document.activeElement?.getAttribute("data-tabstop") ?? "none"));
     }
