@@ -53,6 +53,25 @@ func TestScenarios_Referenced(t *testing.T) {
 // page that is not a draft may not keep a text slot.
 func TestLearn_Drafts(t *testing.T) {
 	web, wasm := fakeWeb(t)
+	// Make the copied Learn pages drafts again.
+	learn, err := filepath.Glob(filepath.Join(web, "pages", "learn", "*.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(learn) == 0 {
+		t.Fatal("no Learn pages copied by fakeWeb")
+	}
+	for _, p := range learn {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := strings.Replace(string(src), "<!-- theme: notebook -->\n", "<!-- theme: notebook -->\n<!-- draft: yes -->\n", 1)
+		if out == string(src) {
+			t.Fatalf("%s: could not mark as draft (no \"theme: notebook\" line to insert after)", p)
+		}
+		write(t, p, out)
+	}
 	if _, out, err := build(t, web, wasm, false); err != nil {
 		t.Fatal(err)
 	} else {

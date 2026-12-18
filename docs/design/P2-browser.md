@@ -606,7 +606,9 @@ package with its native driver, the accessors, the `-link` CLI and challenge gen
    opened) and say so in one line on `about.html`. The alternative is none, which is the most
    private but leaves the launch step with no usage evidence. The owner would create the account.
 4. Is Playwright in CI acceptable? It is a dev dependency plus a Chromium download.
-5. Learn pages: are the six topics above the right ones? The owner writes the text.
+5. Learn pages: are the six topics above the right ones? The owner writes the text. Resolved in M10:
+   the six topics stood, and the owner's text is published (`web/pages/learn/*.html`), fact-checked
+   against the paper, the thesis and this project's code.
 6. Challenges: accept any safety or linearizability failure (recommended), or require the property
    the corpus repro breaks?
 7. When should GitHub Pages be turned on (Settings → Pages → Source: GitHub Actions) and the first

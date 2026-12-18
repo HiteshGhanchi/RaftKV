@@ -1,11 +1,41 @@
 <!-- title: Partitions and stale reads -->
 <!-- description: What a cut-off leader can and cannot do, and why reads need a check too. -->
 <!-- theme: notebook -->
-<!-- draft: yes -->
 <!-- script: page-learn -->
 <h1>Partitions and stale reads</h1>
-<p class="draft-text">Your text: what a network partition is, why the old leader does not know it has lost, and why it cannot commit anything.</p>
+<p>A network partition splits the cluster into groups that cannot reach each other. A leader on the
+small side of a partition is not told that anything is wrong; it just stops hearing back. Meanwhile
+the followers on the other side stop hearing from it, time out, and elect a new leader in a higher
+term.</p>
+<p>So for a while there are two nodes that each believe they are the leader, in different terms.
+That is allowed: Raft promises at most one leader <em>per term</em>. It is also harmless for
+writes. The old leader cannot commit anything, because committing needs acknowledgements from a
+majority and it cannot reach one. Some runs also have a leader give up on its own once an election
+timeout passes without hearing from a majority, in which case it can step down before the
+partition even heals; in the runs below it does not, and the old leader only steps down once the
+partition heals and the first message from the other side carries the higher term. Any of its
+uncommitted entries that conflict with the new leader's log are replaced; ones the new leader also
+holds are kept.</p>
 <div class="scenario" data-scenario="partition-two-leaders"></div>
-<p class="draft-text">Your text: why a read served by the old leader can be stale, and how ReadIndex (thesis §6.4) makes the leader confirm a majority still follows it before answering.</p>
+<p>Reads are a different matter. The simplest way to serve a read is to answer it from the leader's
+own copy of the data. But an old leader that has been cut off does not know about writes the new
+leader has committed since, so its answer can be out of date. A client could write a value through
+the new leader and then read the old value back, something a single machine would never do.</p>
+<p>The fix is ReadIndex (thesis §6.4), which this project uses. Before answering a read, the
+leader:</p>
+<ol>
+<li>makes sure it has committed an entry from its own term (the no-op), so its commit index is
+current;</li>
+<li>notes its commit index as the read's index;</li>
+<li>sends a round of heartbeats and waits until a majority answers, which proves that no newer
+leader existed when it sent them, after the read arrived;</li>
+<li>waits until it has applied entries up to the read's index, then answers from its data.</li>
+</ol>
+<p>While it is cut off, a leader cannot finish step 3, so it never answers a read with data. Once
+it steps down, either on seeing the newer term or by giving up on its own, it tells the client to
+try elsewhere; if the partition heals before anyone replaces it, the round completes and the answer
+is still correct. The <code>stale-read</code> switch skips steps 1 and 3, so it only waits on step
+4 before answering, and the run below shows the result:</p>
 <div class="scenario" data-scenario="stale-read"></div>
+<p>Open it in Play and look at the History tab to see the operations involved.</p>
 <p><a href="crashes.html">Next: crashes and fsync</a></p>

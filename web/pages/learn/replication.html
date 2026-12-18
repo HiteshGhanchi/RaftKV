@@ -1,10 +1,35 @@
 <!-- title: Replication and commit -->
 <!-- description: How a leader copies entries to its followers and decides they are committed. -->
 <!-- theme: notebook -->
-<!-- draft: yes -->
 <!-- script: page-learn -->
 <h1>Replication and commit</h1>
-<p class="draft-text">Your text: AppendEntries, the log-matching check (prevLogIndex and prevLogTerm), and when an entry counts as committed (Figure 2, Leaders rule 4).</p>
+<p>Each node keeps a <em>log</em>: a numbered list of entries, each holding a command and the term
+in which a leader created it. When a client sends a command, the leader appends it to its own log
+and sends it to the followers in AppendEntries messages. Its goal is to make every follower's log
+the same as its own.</p>
+<p>An AppendEntries message carries the new entries plus the index and term of the entry just
+before them (<code>prevLogIndex</code> and <code>prevLogTerm</code>). A follower accepts only if its
+own log has an entry at that index with that term (Figure 2, AppendEntries receiver rule 2).
+Otherwise it refuses, and the leader tries again starting one entry earlier, until the two logs
+agree. (Figure 2 says to step back one entry at a time; this project's leader also uses the
+follower's last index to skip straight past entries the follower does not have at all.) Where the
+follower's log disagrees after that point, its entries are deleted and replaced by the leader's
+(rules 3 and 4). This check, together with the fact that a leader creates at most one entry for a
+given index in a given term, gives Raft its Log Matching property: if two logs have an entry with
+the same index and term, they are identical up to that entry.</p>
+<p>An entry is <em>committed</em> once the leader knows it is stored on a majority of the nodes, but
+a leader only counts replicas this way for entries from its <em>current</em> term (Figure 2,
+Leaders rule 4). Earlier entries are committed along with them; the Figure 8 page explains why that
+condition is needed. Because of it, a committed entry is permanent: together, the commit rule and
+the up-to-date check in elections mean that no node lacking a committed entry can collect a
+majority of votes, so every future leader has it (§5.4.3).</p>
+<p>In this project, every new leader first appends an empty entry (a no-op) in its own term, so it
+has something from its current term to commit straight away. That is the entry committed here:</p>
 <div class="scenario" data-scenario="commit-first"></div>
-<p class="draft-text">Your text: what commit guarantees, and why an entry is applied to the state machine only after it is committed.</p>
+<p>Followers learn the leader's commit index from the <code>leaderCommit</code> field of its next
+AppendEntries (rule 5). Every node applies committed entries to its state machine in log order and
+never applies an entry that is not committed (Figure 2, rules for all servers, rule 1). Since every
+node applies the same commands in the same order, every node's key-value store ends up in the same
+state. Applying an entry before it is committed would be a bug: the entry could still be replaced,
+and the store would hold a value that never really happened.</p>
 <p><a href="figure8.html">Next: Figure 8</a></p>

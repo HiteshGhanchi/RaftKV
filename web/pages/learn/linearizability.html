@@ -1,9 +1,32 @@
 <!-- title: Linearizability -->
 <!-- description: What it means for a replicated key-value store to behave like a single copy, and how it is checked. -->
 <!-- theme: notebook -->
-<!-- draft: yes -->
 <!-- script: page-learn -->
 <h1>Linearizability</h1>
-<p class="draft-text">Your text: what linearizability promises to clients, and how a checker such as Porcupine searches for an order of operations that explains a history.</p>
+<p>The point of all the earlier rules is that clients should not be able to tell that the store is
+replicated. The precise name for that is <em>linearizability</em>: every operation appears to take
+effect at a single instant, somewhere between the moment the client sent it and the moment it got
+the answer, and the results are what a single copy of the store would give if the operations ran
+one at a time in that order.</p>
+<p>That is checked from the outside. The simulator records a <em>history</em>: for every client
+operation, when it was called, when it returned, and what it returned. A checker then searches for
+an order of the operations that respects real time (an operation that returned before another one
+was called must come first) and explains every result. This project uses
+<a href="https://github.com/anishathalye/porcupine">Porcupine</a> for the search. If no such order
+exists, the history is not linearizable, and something in the system broke the single-copy
+illusion. Some operations never get an answer, for example when a run ends while they are waiting;
+the checker allows those to have taken effect or not.</p>
+<p>Retries are where many real systems slip. A client that times out does not know whether its
+write took effect: the leader may have committed it and then failed to answer. So the client sends
+it again. If the store simply ran the command twice, an append would happen twice, and no single
+copy could produce that value.</p>
+<p>The fix (thesis §6.3) is to give every command a client id and a sequence number; each client has
+only one command outstanding at a time. The store remembers, for each client, the last sequence
+number it applied and the answer it gave. When a retry arrives with that same number, it returns
+the saved answer instead of running the command again. The <code>no-dedup</code> switch turns that
+table off:</p>
 <div class="scenario" data-scenario="no-dedup"></div>
-<p class="draft-text">Your text: why retries need deduplication (thesis §6.3), and how to read the History tab in Play for this run.</p>
+<p>Open the run in Play and choose the History tab. It lists every client operation with the steps
+where it was called and answered, draws them on a timeline, and can show Porcupine's own view of the
+history, which shows how far its search for a valid order got.</p>
+<p><a href="index.html">Back to all topics</a></p>

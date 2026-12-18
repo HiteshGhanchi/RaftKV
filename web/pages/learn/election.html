@@ -1,11 +1,33 @@
 <!-- title: Leader election -->
 <!-- description: How a Raft cluster picks a leader, and what happens when an election fails. -->
 <!-- theme: notebook -->
-<!-- draft: yes -->
 <!-- script: page-learn -->
 <h1>Leader election</h1>
-<p class="draft-text">Your text: terms, election timeouts, RequestVote and the vote rules (Figure 2, RequestVote receiver rules 1 and 2), and why a majority is needed.</p>
+<p>A Raft cluster has at most one leader in each term, and only the leader accepts commands from
+clients. Every other node is a follower and does what the leader tells it. Time is divided into
+<em>terms</em>, numbered upwards, and each term starts with an election. Every message carries its
+sender's term, and a node that sees a higher term than its own adopts it and becomes a follower
+(Figure 2, rules for all servers).</p>
+<p>A follower expects to hear from its leader regularly. If its <em>election timeout</em> passes
+without a message from the current leader, and without it granting a vote, it assumes the leader is
+gone. It becomes a <em>candidate</em>: it increments its term, votes for itself, and sends a
+RequestVote message to every other node. It wins if a majority of the cluster votes for it, and
+then sends messages to all the others to announce itself.</p>
+<p>A node grants at most one vote per term. Figure 2 gives the RequestVote receiver two rules: reject
+a candidate whose term is older than your own (rule 1), and grant the vote only if you have not
+voted for someone else in this term and the candidate's log is at least as up-to-date as yours
+(rule 2). Because a candidate needs a majority, and any two majorities share a node, two
+candidates cannot both win the same term.</p>
 <div class="scenario" data-scenario="election-first"></div>
-<p class="draft-text">Your text: why elections can fail (split votes, lost messages), and how randomised timeouts make a new try likely to succeed.</p>
+<p>Elections can fail. Two followers may time out at about the same time and split the votes so
+that neither has a majority, or vote messages may be lost. Nobody wins the term. The candidates
+then time out again and start a new election in a higher term.</p>
+<p>What makes a later try likely to succeed is randomness: each node picks its election timeout at
+random (in this project, between one and two times a base value) every time it resets its timer.
+Usually one node times out clearly before the others, asks for votes, and wins before anyone else
+becomes a candidate.</p>
 <div class="scenario" data-scenario="election-late"></div>
+<p>The second half of rule 2, the "at least as up-to-date" check (§5.4.1), matters for safety, not
+just for picking a leader. It is the subject of the next pages: a leader must never be missing an
+entry the cluster has already committed.</p>
 <p><a href="replication.html">Next: replication and commit</a></p>

@@ -334,12 +334,42 @@ func writePage(c Config, layout *template.Template, page string, exists map[stri
 var (
 	linkAttr = regexp.MustCompile(`\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
 	scheme   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
+	idAttr   = regexp.MustCompile(`(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
 )
 
-// CheckLinks fails if any page links to a file of the site that does not exist.
-// Links with a scheme (https:, mailto:) and fragment-only links are skipped.
+// anchors returns the id="..." values an HTML page defines.
+func anchors(html string) map[string]bool {
+	ids := map[string]bool{}
+	for _, m := range idAttr.FindAllStringSubmatch(html, -1) {
+		ids[m[1]+m[2]+m[3]] = true
+	}
+	return ids
+}
+
+// anchorFrag matches a plain in-page anchor fragment (a real id, such as
+// "bugzoo" or "main"). The play page's own fragments carry a route instead
+// (seed=1&mutation=x, or r1=...), which is never an id and is left unchecked.
+var anchorFrag = regexp.MustCompile(`^[A-Za-z][\w-]*$`)
+
+// CheckLinks fails if any page links to a file of the site that does not
+// exist, or to a fragment that looks like an in-page anchor but is not an id
+// on the target page (itself, for a same-page link). Links with a scheme
+// (https:, mailto:) are skipped.
 func CheckLinks(out string) error {
 	var broken []string
+	pageAnchors := map[string]map[string]bool{} // relative path -> its ids, cached
+	idsOf := func(rel string) (map[string]bool, error) {
+		if ids, ok := pageAnchors[rel]; ok {
+			return ids, nil
+		}
+		b, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(rel)))
+		if err != nil {
+			return nil, err
+		}
+		ids := anchors(string(b))
+		pageAnchors[rel] = ids
+		return ids, nil
+	}
 	err := filepath.WalkDir(out, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".html") {
 			return err
@@ -350,23 +380,43 @@ func CheckLinks(out string) error {
 		}
 		rel, _ := filepath.Rel(out, p)
 		page := filepath.ToSlash(rel)
+		pageAnchors[page] = anchors(string(b))
 		for _, m := range linkAttr.FindAllStringSubmatch(string(b), -1) {
 			link := strings.ReplaceAll(m[1]+m[2]+m[3], "&amp;", "&")
-			target := strings.SplitN(strings.SplitN(link, "#", 2)[0], "?", 2)[0]
-			if target == "" || strings.HasPrefix(link, "//") || scheme.MatchString(target) {
-				continue // fragment-only, or another site
+			// Split on "#" first, so a fragment after a "?" is not lost with it.
+			beforeFrag, frag := link, ""
+			if i := strings.Index(link, "#"); i >= 0 {
+				beforeFrag, frag = link[:i], link[i+1:]
 			}
-			if strings.HasPrefix(target, "/") {
-				broken = append(broken, fmt.Sprintf("%s: %q is absolute; links must be relative so the site works under any path", page, link))
-				continue
+			target := strings.SplitN(beforeFrag, "?", 2)[0]
+			if strings.HasPrefix(link, "//") || scheme.MatchString(beforeFrag) {
+				continue // another site
 			}
-			full := path.Join(path.Dir(page), target)
-			if strings.HasPrefix(full, "../") {
-				broken = append(broken, fmt.Sprintf("%s: %q leaves the site", page, link))
-				continue
+			full := page // a fragment-only link points at its own page
+			if target != "" {
+				if strings.HasPrefix(target, "/") {
+					broken = append(broken, fmt.Sprintf("%s: %q is absolute; links must be relative so the site works under any path", page, link))
+					continue
+				}
+				full = path.Join(path.Dir(page), target)
+				if strings.HasPrefix(full, "../") {
+					broken = append(broken, fmt.Sprintf("%s: %q leaves the site", page, link))
+					continue
+				}
+				if st, err := os.Stat(filepath.Join(out, filepath.FromSlash(full))); err != nil || st.IsDir() {
+					broken = append(broken, fmt.Sprintf("%s: %q not found", page, link))
+					continue
+				}
 			}
-			if st, err := os.Stat(filepath.Join(out, filepath.FromSlash(full))); err != nil || st.IsDir() {
-				broken = append(broken, fmt.Sprintf("%s: %q not found", page, link))
+			if frag == "" || !anchorFrag.MatchString(frag) {
+				continue // empty, or a route fragment rather than an anchor
+			}
+			ids, err := idsOf(full)
+			if err != nil {
+				return err
+			}
+			if !ids[frag] {
+				broken = append(broken, fmt.Sprintf("%s: %q: no id=%q on %s", page, link, frag, full))
 			}
 		}
 		return nil

@@ -71,8 +71,8 @@ func TestSite_InternalLinksResolve(t *testing.T) {
 			t.Errorf("play.html lacks %q", want)
 		}
 	}
-	if strings.Contains(string(play), "Learn") {
-		t.Error("the nav links to a page that does not exist yet")
+	if !strings.Contains(string(play), `<a href="learn/index.html">Learn</a>`) {
+		t.Error("the nav lacks the Learn link")
 	}
 }
 
@@ -93,6 +93,37 @@ func TestSite_BrokenLinkFails(t *testing.T) {
 	_, err = Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")})
 	if err == nil || !strings.Contains(err.Error(), "absolute") {
 		t.Fatalf("err = %v, want an absolute-link error", err)
+	}
+	// A plain anchor fragment to a missing id fails; a route-style fragment
+	// (with "=", as the play page's own links use) is never checked as an id.
+	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href=\"engineering.html#no-such-section\">x</a>\n")
+	_, err = Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")})
+	if err == nil || !strings.Contains(err.Error(), `no id="no-such-section"`) {
+		t.Fatalf("err = %v, want a broken-anchor error", err)
+	}
+	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href=\"engineering.html#bugzoo\">x</a>\n<a href=\"play.html#seed=1&amp;mutation=none\">y</a>\n<a href=\"#main\">z</a>\n")
+	if _, err := Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")}); err != nil {
+		t.Fatalf("a real anchor, a route fragment and a same-page anchor: err = %v", err)
+	}
+	// A broken same-page anchor is checked against the page's own ids.
+	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href=\"#nope\">x</a>\n")
+	_, err = Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")})
+	if err == nil || !strings.Contains(err.Error(), `no id="nope" on extra.html`) {
+		t.Fatalf("err = %v, want a broken same-page anchor error", err)
+	}
+	// A broken anchor from a subdirectory page resolves "../engineering.html"
+	// relative to that page, not to the top-level index.
+	write(t, filepath.Join(web, "pages", "learn", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<!-- draft: yes -->\n<a href=\"../engineering.html#no-such-section\">x</a>\n")
+	_, err = Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site"), Drafts: true})
+	if err == nil || !strings.Contains(err.Error(), `no id="no-such-section" on engineering.html`) {
+		t.Fatalf("err = %v, want a broken anchor error naming engineering.html, not learn/engineering.html", err)
+	}
+	os.Remove(filepath.Join(web, "pages", "learn", "extra.html"))
+	// A fragment after a query string is still checked, not lost with the query.
+	write(t, filepath.Join(web, "pages", "extra.html"), "<!-- title: X -->\n<!-- description: x -->\n<a href=\"engineering.html?x=1#no-such-section\">x</a>\n")
+	_, err = Build(Config{Web: web, Wasm: wasm, Results: filepath.Join("..", "..", "results"), Out: filepath.Join(t.TempDir(), "site")})
+	if err == nil || !strings.Contains(err.Error(), `no id="no-such-section"`) {
+		t.Fatalf("err = %v, want a broken-anchor error even with a query string first", err)
 	}
 }
 

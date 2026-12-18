@@ -1,10 +1,31 @@
 <!-- title: Figure 8 -->
 <!-- description: Why a Raft leader may not commit an entry from an earlier term by counting replicas. -->
 <!-- theme: notebook -->
-<!-- draft: yes -->
 <!-- script: page-learn -->
 <h1>Figure 8</h1>
-<p class="draft-text">Your text: the situation in Figure 8 of the paper (§5.4.2), and why "stored on a majority" is not enough for an entry from an older term.</p>
+<p>It seems natural that an entry stored on a majority of nodes is safe. For entries from the
+leader's current term it is. For entries from an <em>earlier</em> term it is not, and Figure 8 of
+the paper (§5.4.2) shows why.</p>
+<p>The story goes like this. A leader replicates an entry to some followers, but not to a majority,
+and crashes. Another node is elected in a newer term, writes a different entry at the same index,
+and crashes before replicating it. The first node comes back, is elected again, and keeps
+replicating its old entry until a majority stores it. If it now counted replicas and declared that
+entry committed, it would be wrong. Suppose it then crashes. The second node's log ends with an
+entry from a newer term than the old one, so by the up-to-date rule, even the nodes that store the
+old entry will vote for it, and it can win an election. As leader it would overwrite the
+"committed" entry with its own.</p>
+<p>Raft's fix is the last condition in Figure 2's Leaders rule 4: a leader only commits entries
+from its <em>current</em> term by counting replicas. Older entries become committed indirectly.
+Once an entry from the current term is committed, every entry before it is too, because Log Matching
+says any node that stores the newer entry also stores everything before it. The no-op entry every
+leader appends in this project gets that done quickly.</p>
+<p>This project has a switch, <code>commit-prev-term</code>, that removes the condition. The bug is
+rare: it needs crashes and elections in a particular order, and the chaos harness finds it on only
+a few seeds out of thousands (the <a href="../engineering.html#bugzoo">bug zoo</a> has the count).
+Seed 151 is one of them:</p>
 <div class="scenario" data-scenario="figure8"></div>
-<p class="draft-text">Your text: the fix (commit only current-term entries by counting; earlier ones become committed with them), and how this run differs from the same seed with correct code (the Compare tab in Play).</p>
+<p>To see the difference the rule makes, open the run in Play and use the Compare tab. It runs the
+same seed and faults with correct code and shows the first event where the two runs part. The
+TLA+ model of the protocol finds the same bug when the rule is switched off (see the
+<a href="../engineering.html#tla">Engineering page</a>).</p>
 <p><a href="partitions.html">Next: partitions and stale reads</a></p>

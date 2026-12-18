@@ -1,15 +1,30 @@
 <!-- title: Learn -->
 <!-- description: Raft, step by step, with runs you can watch and replay. -->
 <!-- theme: notebook -->
-<!-- draft: yes -->
 <!-- script: page-learn -->
 <h1>Learn Raft</h1>
-<p class="draft-text">Your text: who these pages are for, what the reader should know first, and how to use the scenarios (each one opens a real run at a chosen step, and "Open in Play" continues from there).</p>
+<p>Raft is a way for a small group of servers to agree on a sequence of commands, so that they can
+act as one reliable machine even when some of them crash or the network between them misbehaves.
+These pages walk through how it works, one idea at a time, using the protocol as it is described in
+Diego Ongaro and John Ousterhout's paper. "Figure 2" below means the paper's one-page summary of
+the rules.</p>
+<p>You need no background in distributed systems, only the idea of a server that keeps a log of
+commands and applies them in order to a key-value store.</p>
+<p>Every page has scenarios. A scenario is a real run of this project's simulator, stopped at a chosen
+step. <strong>Show it here</strong> draws the cluster at that step: each circle is a node, marked
+L, C or F for leader, candidate or follower, with its term and commit index (or shown as down or
+paused). Step back and forward
+to see what led up to it. Each scenario also names a condition, such as <code>leader 1 and
+leader 2</code>, and says whether it holds at the step you are looking at. <strong>Open in
+Play</strong> opens the same run in the full debugger, at the same step, so you can keep
+exploring.</p>
+<p>The runs are exact: a run is fixed by its seed and settings, so everyone who opens a scenario
+sees the same events in the same order.</p>
 <ol class="learn-list">
-<li><a href="election.html">Leader election</a></li>
-<li><a href="replication.html">Replication and commit</a></li>
-<li><a href="figure8.html">Figure 8</a></li>
-<li><a href="partitions.html">Partitions and stale reads</a></li>
-<li><a href="crashes.html">Crashes and fsync</a></li>
-<li><a href="linearizability.html">Linearizability</a></li>
+<li><a href="election.html">Leader election</a>: how the servers pick one of them to lead.</li>
+<li><a href="replication.html">Replication and commit</a>: how the leader copies commands and decides they are safe.</li>
+<li><a href="figure8.html">Figure 8</a>: a subtle rule about old entries, and what goes wrong without it.</li>
+<li><a href="partitions.html">Partitions and stale reads</a>: a leader that does not know it has been replaced.</li>
+<li><a href="crashes.html">Crashes and fsync</a>: what a server must remember across a restart.</li>
+<li><a href="linearizability.html">Linearizability</a>: what "behaves like one machine" means, and how it is checked.</li>
 </ol>

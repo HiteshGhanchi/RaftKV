@@ -1,10 +1,34 @@
 <!-- title: Crashes and fsync -->
 <!-- description: Which state a Raft node must keep on disk, and what goes wrong when it does not. -->
 <!-- theme: notebook -->
-<!-- draft: yes -->
 <!-- script: page-learn -->
 <h1>Crashes and fsync</h1>
-<p class="draft-text">Your text: Figure 2's persistent state (currentTerm, votedFor, log[]), and why it must reach the disk before a node answers an RPC.</p>
+<p>Raft's safety arguments count on nodes remembering what they said. Figure 2 lists the state
+every node must keep on stable storage: <code>currentTerm</code>, <code>votedFor</code> and the
+log. It adds that this state must be "updated on stable storage before responding to RPCs". In
+practice that means writing it to disk and calling fsync, which waits until the disk confirms the
+data will survive a power loss, before sending the reply.</p>
+<p>Each piece protects something:</p>
+<ul>
+<li><strong>votedFor</strong>: a node that votes, crashes, and forgets the vote could vote again
+in the same term, for a different candidate. Two candidates could then both collect a majority,
+and the cluster would have two leaders in one term. (This project's <code>forget-vote</code>
+switch does exactly that.)</li>
+<li><strong>currentTerm</strong>: a node that forgot its term would go back to an older one. It
+could then vote a second time in a term it has already voted in, or count towards the majority of
+a leader that has already been replaced.</li>
+<li><strong>The log</strong>: when a follower acknowledges an entry, the leader counts it towards
+a majority. If the follower then crashes and loses the entry, the "majority" that made the entry
+committed no longer exists, and a node that lacks it can win an election.</li>
+</ul>
+<p>The <code>skip-fsync</code> switch makes nodes answer before their writes are durable, and a
+crash can then throw away some or all of what was not yet synced. The run below crashes nodes several
+times, and loses an entry that had already been applied:</p>
 <div class="scenario" data-scenario="skip-fsync"></div>
-<p class="draft-text">Your text: what this costs (the benchmarks on the Engineering page compare runs with and without fsync) and why skipping it is unsafe.</p>
+<p>fsync is slow, because it waits for the disk. Raft implementations make it affordable by
+batching: this project's server proposes the client writes already waiting together. Each is
+still its own log entry, but they are written with a single fsync and sent in one message per
+follower. The
+<a href="../engineering.html#bench">Engineering page</a> measures this project's real cluster with
+and without batching, and with fsync switched off (unsafe, for comparison).</p>
 <p><a href="linearizability.html">Next: linearizability</a></p>
